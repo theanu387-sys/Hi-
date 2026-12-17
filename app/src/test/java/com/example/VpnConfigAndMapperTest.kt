@@ -116,4 +116,39 @@ class VpnConfigAndMapperTest {
     val unlockedPayload = recovered.copy(lockedHardwareId = "")
     assertNull(VipValidator.validatePayload(unlockedPayload, "HI-ANY1-2345", nowMs = 1_700_000_000_000L))
   }
+
+  @Test
+  fun `hivpn token encryption round-trip and validation checks work`() {
+    val hwid = HardwareIdProvider.formatHardwareIdFromSeed("buyer-phone-99")
+    val futureExpiry = 2_000_000_000_000L
+    val payload =
+      VipVlessPayload(
+        name = "SG-VIP",
+        key = "vless://ultra-secret-uuid@sg.vipnode.net:443?security=tls#SG-VIP",
+        expiryTimestamp = futureExpiry,
+        lockedHardwareId = hwid,
+      )
+
+    val token = VipVlessCrypto.encryptToken(payload)
+    assertTrue(token.startsWith(VipVlessCrypto.TOKEN_PREFIX))
+    assertTrue(VipVlessCrypto.isEncryptedVipContent(token))
+    assertTrue(!token.contains("ultra-secret-uuid"))
+
+    val decrypted = VipVlessCrypto.decryptPayload(token)
+    assertTrue(decrypted is VipDecryptResult.Success)
+    val recovered = (decrypted as VipDecryptResult.Success).payload
+    assertEquals("SG-VIP", recovered.name)
+    assertEquals(payload.key, recovered.key)
+    assertEquals(hwid, recovered.lockedHardwareId)
+
+    assertNull(VipValidator.validatePayload(recovered, hwid, nowMs = 1_700_000_000_000L))
+    assertEquals(
+      VipValidator.ERROR_DEVICE_MISMATCH,
+      VipValidator.validatePayload(recovered, "HI-9999-AAAA", nowMs = 1_700_000_000_000L),
+    )
+    assertEquals(
+      VipValidator.ERROR_VIP_EXPIRED,
+      VipValidator.validatePayload(recovered, hwid, nowMs = futureExpiry + 5000L),
+    )
+  }
 }

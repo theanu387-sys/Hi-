@@ -1,9 +1,13 @@
 package com.example
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -206,6 +210,27 @@ fun CyberVpnApp(viewModel: VpnViewModel = viewModel()) {
               onToggleSplitTunneling = viewModel::setSplitTunneling,
               onImportVipFile = viewModel::importVipVlessFile,
               onImportCustomConfig = { name, config -> viewModel.importCustomConfig(name, config) },
+              onCopyVipKey = { name, key, expiry, hwid ->
+                val token = viewModel.createVipToken(name, key, expiry, hwid)
+                if (token != null) {
+                  val clipboard =
+                    context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                  clipboard.setPrimaryClip(ClipData.newPlainText("CyberVPN VIP Key", token))
+                  Toast.makeText(context, "VIP Key Copied!", Toast.LENGTH_SHORT).show()
+                }
+              },
+              onShareVipKey = { name, key, expiry, hwid ->
+                val token = viewModel.createVipToken(name, key, expiry, hwid)
+                if (token != null) {
+                  val shareIntent =
+                    Intent(Intent.ACTION_SEND).apply {
+                      type = "text/plain"
+                      putExtra(Intent.EXTRA_TEXT, token)
+                      putExtra(Intent.EXTRA_SUBJECT, "$name VIP Key")
+                    }
+                  context.startActivity(Intent.createChooser(shareIntent, "Share VIP Key"))
+                }
+              },
               onExportVipFile = { name, key, expiry, hwid ->
                 val exportedFile = viewModel.createAndExportVipFile(name, key, expiry, hwid)
                 if (exportedFile != null) {

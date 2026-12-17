@@ -18,7 +18,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
@@ -78,6 +80,18 @@ private enum class ExpiryPreset(val label: String, val days: Int?) {
 fun CreateVipFileDialog(
   currentHardwareId: String,
   onDismiss: () -> Unit,
+  onCopyVipKey: (
+    configName: String,
+    rawKey: String,
+    expiryTimestamp: Long,
+    lockedHardwareId: String,
+  ) -> Unit,
+  onShareVipKey: (
+    configName: String,
+    rawKey: String,
+    expiryTimestamp: Long,
+    lockedHardwareId: String,
+  ) -> Unit,
   onExportVipFile: (
     configName: String,
     rawKey: String,
@@ -94,6 +108,20 @@ fun CreateVipFileDialog(
   }
   var showDatePicker by remember { mutableStateOf(false) }
   var errorText by remember { mutableStateOf<String?>(null) }
+
+  fun validateInputs(): Boolean {
+    return when {
+      configName.isBlank() -> {
+        errorText = "Please enter a Server / Config Name."
+        false
+      }
+      rawKey.isBlank() -> {
+        errorText = "Please paste a V2Ray / VLESS / VMess / Trojan key."
+        false
+      }
+      else -> true
+    }
+  }
 
   if (showDatePicker) {
     val todayUtcStart = remember {
@@ -122,7 +150,6 @@ fun CreateVipFileDialog(
           onClick = {
             val picked = datePickerState.selectedDateMillis
             if (picked != null) {
-              // Set expiration to end of selected day in local timezone
               val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
               utcCal.timeInMillis = picked
               val localCal = Calendar.getInstance()
@@ -201,7 +228,7 @@ fun CreateVipFileDialog(
           )
           Spacer(modifier = Modifier.width(10.dp))
           Text(
-            text = "Admin: Create VIP File",
+            text = "Create VIP Key / File",
             color = CyberTextPrimary,
             style = MaterialTheme.typography.titleLarge,
           )
@@ -209,14 +236,14 @@ fun CreateVipFileDialog(
 
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-          text = "Encrypt & export a hardware-locked .vless file with AES-256.",
+          text = "Generate an AES-256 HiVPN:// text token or .vless file locked to a Hardware ID.",
           color = CyberTextSecondary,
           style = MaterialTheme.typography.bodyMedium,
         )
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Config Name
+        // Server / Config Name
         OutlinedTextField(
           value = configName,
           onValueChange = {
@@ -224,22 +251,12 @@ fun CreateVipFileDialog(
             errorText = null
           },
           singleLine = true,
-          label = { Text("Config Name") },
+          label = { Text("Server / Config Name") },
           placeholder = { Text("e.g. Hi (exports as Hi.vless)") },
           shape = RoundedCornerShape(12.dp),
           colors = cyberTextFieldColors(),
           modifier = Modifier.fillMaxWidth().testTag("vip_config_name_input"),
         )
-        if (configName.isNotBlank()) {
-          val cleanFile =
-            configName.trim().replace(Regex("[^A-Za-z0-9._-]"), "_").removeSuffix(".vless")
-          Spacer(modifier = Modifier.height(4.dp))
-          Text(
-            text = "Output file: $cleanFile.vless",
-            color = CyberCyan,
-            style = MaterialTheme.typography.labelMedium,
-          )
-        }
 
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -250,9 +267,9 @@ fun CreateVipFileDialog(
             rawKey = it
             errorText = null
           },
-          minLines = 4,
-          maxLines = 6,
-          label = { Text("V2Ray / VLESS / VMess / Trojan Key") },
+          minLines = 3,
+          maxLines = 5,
+          label = { Text("VLESS / VMess / Trojan Key") },
           placeholder = { Text("vless://... or vmess://... or trojan://...") },
           textStyle =
             MaterialTheme.typography.bodyMedium.copy(
@@ -268,7 +285,7 @@ fun CreateVipFileDialog(
 
         // Expiration Date Selector
         Text(
-          text = "EXPIRATION DATE",
+          text = "EXPIRATION DAYS",
           color = CyberCyan,
           style = MaterialTheme.typography.labelSmall,
         )
@@ -331,7 +348,7 @@ fun CreateVipFileDialog(
 
         // Lock to Hardware ID + Use My ID button
         Text(
-          text = "LOCK TO HARDWARE ID (OPTIONAL)",
+          text = "HARDWARE ID LOCK (OPTIONAL)",
           color = CyberCyan,
           style = MaterialTheme.typography.labelSmall,
         )
@@ -368,12 +385,6 @@ fun CreateVipFileDialog(
             )
           }
         }
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-          text = "Leave blank to allow any device, or bind strictly to one Hardware ID.",
-          color = CyberTextSecondary,
-          style = MaterialTheme.typography.labelMedium,
-        )
 
         if (errorText != null) {
           Spacer(modifier = Modifier.height(8.dp))
@@ -384,7 +395,107 @@ fun CreateVipFileDialog(
           )
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Three clean dark-cyber action buttons
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Button(
+            onClick = {
+              if (validateInputs()) {
+                onCopyVipKey(
+                  configName.trim(),
+                  rawKey.trim(),
+                  expiryTimestamp,
+                  lockedHardwareId.trim(),
+                )
+              }
+            },
+            shape = RoundedCornerShape(12.dp),
+            colors =
+              ButtonDefaults.buttonColors(
+                containerColor = CyberCyan,
+                contentColor = CyberNavyDeep,
+              ),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+            modifier = Modifier.weight(1f).testTag("vip_copy_key_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.ContentCopy,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Copy VIP Key", style = MaterialTheme.typography.labelMedium)
+          }
+
+          OutlinedButton(
+            onClick = {
+              if (validateInputs()) {
+                onShareVipKey(
+                  configName.trim(),
+                  rawKey.trim(),
+                  expiryTimestamp,
+                  lockedHardwareId.trim(),
+                )
+              }
+            },
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.55f)),
+            colors =
+              ButtonDefaults.outlinedButtonColors(
+                containerColor = CyberPillSurface,
+                contentColor = CyberCyan,
+              ),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+            modifier = Modifier.weight(1f).testTag("vip_share_key_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Share,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Share VIP Key", style = MaterialTheme.typography.labelMedium)
+          }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        OutlinedButton(
+          onClick = {
+            if (validateInputs()) {
+              onExportVipFile(
+                configName.trim(),
+                rawKey.trim(),
+                expiryTimestamp,
+                lockedHardwareId.trim(),
+              )
+            }
+          },
+          shape = RoundedCornerShape(12.dp),
+          border = BorderStroke(1.dp, CyberCardBorder),
+          colors =
+            ButtonDefaults.outlinedButtonColors(
+              containerColor = CyberNavy,
+              contentColor = CyberTextPrimary,
+            ),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+          modifier = Modifier.fillMaxWidth().testTag("vip_export_button"),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.FileUpload,
+            contentDescription = null,
+            tint = CyberCyan,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text("Export .vless File")
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
 
         Row(
           horizontalArrangement = Arrangement.End,
@@ -394,39 +505,7 @@ fun CreateVipFileDialog(
             onClick = onDismiss,
             colors = ButtonDefaults.textButtonColors(contentColor = CyberTextSecondary),
           ) {
-            Text("Cancel")
-          }
-          Spacer(modifier = Modifier.width(8.dp))
-          Button(
-            onClick = {
-              when {
-                configName.isBlank() -> errorText = "Please enter a Config Name."
-                rawKey.isBlank() -> errorText = "Please paste a V2Ray / VLESS / VMess / Trojan key."
-                else -> {
-                  onExportVipFile(
-                    configName.trim(),
-                    rawKey.trim(),
-                    expiryTimestamp,
-                    lockedHardwareId.trim(),
-                  )
-                }
-              }
-            },
-            shape = RoundedCornerShape(12.dp),
-            colors =
-              ButtonDefaults.buttonColors(
-                containerColor = CyberCyan,
-                contentColor = CyberNavyDeep,
-              ),
-            modifier = Modifier.testTag("vip_export_button"),
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.FileUpload,
-              contentDescription = null,
-              modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Export .vless File")
+            Text("Close")
           }
         }
       }

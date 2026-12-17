@@ -416,6 +416,28 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun createVipToken(
+    configName: String,
+    rawKey: String,
+    expiryTimestamp: Long,
+    lockedHardwareId: String,
+  ): String? {
+    val cleanName = configName.trim()
+    val cleanKey = rawKey.trim()
+    if (cleanName.isEmpty() || cleanKey.isEmpty()) {
+      _uiMessages.tryEmit("Config Name and Key are required")
+      return null
+    }
+    val payload =
+      VipVlessPayload(
+        name = cleanName,
+        key = cleanKey,
+        expiryTimestamp = expiryTimestamp,
+        lockedHardwareId = lockedHardwareId.trim().uppercase(),
+      )
+    return VipVlessCrypto.encryptToken(payload)
+  }
+
   fun createAndExportVipFile(
     configName: String,
     rawKey: String,

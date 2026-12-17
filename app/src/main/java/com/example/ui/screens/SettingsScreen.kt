@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AltRoute
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.UploadFile
@@ -43,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -53,6 +57,7 @@ import com.example.ui.components.AdminPasswordDialog
 import com.example.ui.components.CreateVipFileDialog
 import com.example.ui.components.HardwareIdCard
 import com.example.ui.components.PasteConfigDialog
+import com.example.ui.components.VipErrorDialog
 import com.example.ui.components.rememberConfigFilePickerLauncher
 import com.example.ui.theme.CyberCard
 import com.example.ui.theme.CyberCardBorder
@@ -78,6 +83,18 @@ fun SettingsScreen(
   onToggleSplitTunneling: (Boolean) -> Unit,
   onImportVipFile: (rawContent: String) -> Boolean,
   onImportCustomConfig: (name: String, configText: String) -> Boolean,
+  onCopyVipKey: (
+    configName: String,
+    rawKey: String,
+    expiryTimestamp: Long,
+    lockedHardwareId: String,
+  ) -> Unit,
+  onShareVipKey: (
+    configName: String,
+    rawKey: String,
+    expiryTimestamp: Long,
+    lockedHardwareId: String,
+  ) -> Unit,
   onExportVipFile: (
     configName: String,
     rawKey: String,
@@ -90,10 +107,12 @@ fun SettingsScreen(
 ) {
   BackHandler(onBack = onNavigateBack)
 
+  val context = LocalContext.current
   var showPasteDialog by remember { mutableStateOf(false) }
   var showCreateVipDialog by remember { mutableStateOf(false) }
   var pendingProtectedAction by remember { mutableStateOf<ProtectedConfigAction?>(null) }
   var pendingPlainFile by remember { mutableStateOf<Pair<String, String>?>(null) }
+  var clipboardErrorMessage by remember { mutableStateOf<String?>(null) }
 
   val filePickerLauncher =
     rememberConfigFilePickerLauncher(
@@ -143,10 +162,25 @@ fun SettingsScreen(
     CreateVipFileDialog(
       currentHardwareId = uiState.hardwareId,
       onDismiss = { showCreateVipDialog = false },
+      onCopyVipKey = { name, key, expiry, hwid ->
+        showCreateVipDialog = false
+        onCopyVipKey(name, key, expiry, hwid)
+      },
+      onShareVipKey = { name, key, expiry, hwid ->
+        showCreateVipDialog = false
+        onShareVipKey(name, key, expiry, hwid)
+      },
       onExportVipFile = { name, key, expiry, hwid ->
         showCreateVipDialog = false
         onExportVipFile(name, key, expiry, hwid)
       },
+    )
+  }
+
+  clipboardErrorMessage?.let { errorMsg ->
+    VipErrorDialog(
+      message = errorMsg,
+      onDismiss = { clipboardErrorMessage = null },
     )
   }
 
@@ -201,6 +235,37 @@ fun SettingsScreen(
 
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         CustomConfigActionCard(
+          icon = Icons.Rounded.ContentPaste,
+          title = "Import from Clipboard",
+          subtitle = "Auto-detect copied HiVPN:// VIP key from clipboard",
+          onClick = {
+            val clipboard =
+              context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clipText =
+              clipboard.primaryClip
+                ?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)
+                ?.coerceToText(context)
+                ?.toString()
+                ?.trim()
+                .orEmpty()
+            when {
+              clipText.isEmpty() -> {
+                clipboardErrorMessage =
+                  "Clipboard is empty! Copy a HiVPN:// VIP key first."
+              }
+              !clipText.startsWith(VipVlessCrypto.TOKEN_PREFIX) -> {
+                clipboardErrorMessage =
+                  "Invalid Clipboard! No HiVPN:// VIP key found in clipboard."
+              }
+              else -> {
+                onImportVipFile(clipText)
+              }
+            }
+          },
+          testTag = "import_from_clipboard_card",
+        )
+        CustomConfigActionCard(
           icon = Icons.Rounded.UploadFile,
           title = stringResource(R.string.import_config_file),
           subtitle = "Load .vless VIP file (no password) or admin config",
@@ -209,8 +274,8 @@ fun SettingsScreen(
         )
         CustomConfigActionCard(
           icon = Icons.Rounded.AdminPanelSettings,
-          title = "Admin: Create VIP File",
-          subtitle = "Encrypt & export hardware-locked .vless file",
+          title = "Admin: Create VIP Key / File",
+          subtitle = "Generate HiVPN:// key or hardware-locked .vless file",
           onClick = { pendingProtectedAction = ProtectedConfigAction.CREATE_VIP_FILE },
           testTag = "admin_create_vip_card",
         )

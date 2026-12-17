@@ -26,12 +26,13 @@ sealed interface VipDecryptResult {
 @OptIn(ExperimentalEncodingApi::class)
 object VipVlessCrypto {
 
+  const val TOKEN_PREFIX = "HiVPN://"
   private const val ENVELOPE_PREFIX = "CYBERVIP1:"
   private const val AES_TRANSFORMATION = "AES/GCM/NoPadding"
   private const val GCM_TAG_BITS = 128
   private const val IV_LENGTH_BYTES = 12
 
-  // 256-bit key derived deterministically via SHA-256 for portable cross-device VIP .vless files
+  // 256-bit key derived deterministically via SHA-256 for portable cross-device VIP keys & files
   private const val MASTER_KEY_MATERIAL = "CyberVPN_PAO28_AES256_VIP_VLESS_KEY_V1"
 
   private val moshi: Moshi by lazy {
@@ -52,10 +53,21 @@ object VipVlessCrypto {
   }
 
   fun isEncryptedVipContent(raw: String): Boolean {
-    return raw.trim().startsWith(ENVELOPE_PREFIX)
+    val trimmed = raw.trim()
+    return trimmed.startsWith(TOKEN_PREFIX) || trimmed.startsWith(ENVELOPE_PREFIX)
+  }
+
+  fun encryptToken(payload: VipVlessPayload): String {
+    val encoded = encryptToBase64(payload, urlSafe = true)
+    return "$TOKEN_PREFIX$encoded"
   }
 
   fun encryptPayload(payload: VipVlessPayload): String {
+    val encoded = encryptToBase64(payload, urlSafe = false)
+    return "$ENVELOPE_PREFIX$encoded"
+  }
+
+  private fun encryptToBase64(payload: VipVlessPayload, urlSafe: Boolean): String {
     val cleanPayload =
       payload.copy(
         name = payload.name.trim(),
@@ -73,21 +85,31 @@ object VipVlessCrypto {
     System.arraycopy(iv, 0, combined, 0, iv.size)
     System.arraycopy(encryptedBytes, 0, combined, iv.size, encryptedBytes.size)
 
-    val encoded = Base64.encode(combined)
-    return "$ENVELOPE_PREFIX$encoded"
+    return if (urlSafe) Base64.UrlSafe.encode(combined) else Base64.encode(combined)
   }
 
   fun decryptPayload(rawContent: String): VipDecryptResult {
     val trimmed = rawContent.trim()
-    if (!trimmed.startsWith(ENVELOPE_PREFIX)) {
-      return VipDecryptResult.Failure("Invalid VIP File! Unrecognized .vless format.")
-    }
+    val (base64Body, isUrlSafe) =
+      when {
+        trimmed.startsWith(TOKEN_PREFIX) ->
+          trimmed.removePrefix(TOKEN_PREFIX).trim() to true
+        trimmed.startsWith(ENVELOPE_PREFIX) ->
+          trimmed.removePrefix(ENVELOPE_PREFIX).trim() to false
+        else ->
+          return VipDecryptResult.Failure("Invalid VIP Key! Unrecognized HiVPN:// or .vless format.")
+      }
 
     return runCatching {
-      val base64Body = trimmed.removePrefix(ENVELOPE_PREFIX).trim()
-      val combined = Base64.decode(base64Body)
+      val combined =
+        if (isUrlSafe) {
+          runCatching { Base64.UrlSafe.decode(base64Body) }
+            .getOrElse { Base64.decode(base64Body) }
+        } else {
+          Base64.decode(base64Body)
+        }
       if (combined.size <= IV_LENGTH_BYTES) {
-        return VipDecryptResult.Failure("Invalid VIP File! Corrupted payload.")
+        return VipDecryptResult.Failure("Invalid VIP Key! Corrupted payload.")
       }
 
       val iv = combined.copyOfRange(0, IV_LENGTH_BYTES)
@@ -98,14 +120,14 @@ object VipVlessCrypto {
       val plainBytes = cipher.doFinal(cipherBytes)
       val json = String(plainBytes, Charsets.UTF_8)
       val payload = payloadAdapter.fromJson(json)
-        ?: return VipDecryptResult.Failure("Invalid VIP File! Missing configuration fields.")
+        ?: return VipDecryptResult.Failure("Invalid VIP Key! Missing configuration fields.")
 
       if (payload.name.isBlank() || payload.key.isBlank()) {
-        return VipDecryptResult.Failure("Invalid VIP File! Empty server name or key.")
+        return VipDecryptResult.Failure("Invalid VIP Key! Empty server name or key.")
       }
       VipDecryptResult.Success(payload)
     }.getOrElse {
-      VipDecryptResult.Failure("Invalid VIP File! Decryption failed.")
+      VipDecryptResult.Failure("Invalid VIP Key! Decryption failed.")
     }
   }
 
