@@ -189,7 +189,6 @@ fun CyberVpnApp(viewModel: VpnViewModel = viewModel()) {
           VpnTab.SETTINGS ->
             SettingsScreen(
               uiState = uiState,
-              onSelectProtocol = viewModel::setProtocol,
               onToggleKillSwitch = viewModel::setKillSwitch,
               onToggleAutoConnect = viewModel::setAutoConnectUntrusted,
               onToggleDnsShield = viewModel::setDnsShield,

@@ -60,6 +60,7 @@ import com.example.R
 import com.example.model.ServerRegion
 import com.example.model.VpnServer
 import com.example.model.VpnUiState
+import com.example.ui.components.AdminPasswordDialog
 import com.example.ui.components.PasteConfigDialog
 import com.example.ui.components.ServerFlagIcon
 import com.example.ui.components.rememberConfigFilePickerLauncher
@@ -91,6 +92,7 @@ fun ServersScreen(
 ) {
   BackHandler(onBack = onNavigateBack)
 
+  var showPasswordPrompt by remember { mutableStateOf(false) }
   var showAddDialog by remember { mutableStateOf(false) }
 
   val filePickerLauncher =
@@ -98,6 +100,16 @@ fun ServersScreen(
       onConfigImported = { name, content -> onImportCustomConfig(name, content) },
       onImportError = onImportError,
     )
+
+  if (showPasswordPrompt) {
+    AdminPasswordDialog(
+      onDismiss = { showPasswordPrompt = false },
+      onVerified = {
+        showPasswordPrompt = false
+        showAddDialog = true
+      },
+    )
+  }
 
   if (showAddDialog) {
     PasteConfigDialog(
@@ -350,7 +362,7 @@ fun ServersScreen(
     }
 
     FloatingActionButton(
-      onClick = { showAddDialog = true },
+      onClick = { showPasswordPrompt = true },
       containerColor = CyberCyan,
       contentColor = CyberNavyDeep,
       shape = CircleShape,
@@ -428,7 +440,7 @@ private fun CustomServerListItemCard(
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-          text = "${server.city} • ${server.endpointIp}",
+          text = "Protected Config • Encrypted",
           color = CyberTextSecondary,
           style = MaterialTheme.typography.bodyMedium,
           maxLines = 1,

@@ -366,7 +366,7 @@ private fun ActiveServerCard(
         Spacer(modifier = Modifier.height(3.dp))
         Text(
           text =
-            if (server.isCustom) "${server.city} • ${server.latencyMs} ms"
+            if (server.isCustom) "Protected Profile • ${server.latencyMs} ms"
             else "${server.latencyMs} ms",
           color = CyberCyan,
           style = MonoBadgeStyle.copy(fontSize = 13.sp, letterSpacing = 0.3.sp),

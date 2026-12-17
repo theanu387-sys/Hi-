@@ -22,9 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AltRoute
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.VpnKey
@@ -48,8 +46,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.model.VpnProtocol
 import com.example.model.VpnUiState
+import com.example.ui.components.AdminPasswordDialog
 import com.example.ui.components.PasteConfigDialog
 import com.example.ui.components.rememberConfigFilePickerLauncher
 import com.example.ui.theme.CyberCard
@@ -61,10 +59,14 @@ import com.example.ui.theme.CyberPillSurface
 import com.example.ui.theme.CyberTextPrimary
 import com.example.ui.theme.CyberTextSecondary
 
+private enum class ProtectedConfigAction {
+  IMPORT_FILE,
+  PASTE_KEY,
+}
+
 @Composable
 fun SettingsScreen(
   uiState: VpnUiState,
-  onSelectProtocol: (VpnProtocol) -> Unit,
   onToggleKillSwitch: (Boolean) -> Unit,
   onToggleAutoConnect: (Boolean) -> Unit,
   onToggleDnsShield: (Boolean) -> Unit,
@@ -77,6 +79,7 @@ fun SettingsScreen(
   BackHandler(onBack = onNavigateBack)
 
   var showPasteDialog by remember { mutableStateOf(false) }
+  var pendingProtectedAction by remember { mutableStateOf<ProtectedConfigAction?>(null) }
 
   val filePickerLauncher =
     rememberConfigFilePickerLauncher(
@@ -85,6 +88,21 @@ fun SettingsScreen(
       },
       onImportError = onImportError,
     )
+
+  if (pendingProtectedAction != null) {
+    val targetAction = pendingProtectedAction
+    AdminPasswordDialog(
+      onDismiss = { pendingProtectedAction = null },
+      onVerified = {
+        pendingProtectedAction = null
+        when (targetAction) {
+          ProtectedConfigAction.IMPORT_FILE -> filePickerLauncher.launch(arrayOf("*/*"))
+          ProtectedConfigAction.PASTE_KEY -> showPasteDialog = true
+          null -> Unit
+        }
+      },
+    )
+  }
 
   if (showPasteDialog) {
     PasteConfigDialog(
@@ -112,7 +130,7 @@ fun SettingsScreen(
       )
       Spacer(modifier = Modifier.height(4.dp))
       Text(
-        text = "Encryption protocol, custom configs & defensive rules",
+        text = "Custom configuration & defensive network rules",
         color = CyberTextSecondary,
         style = MaterialTheme.typography.bodyMedium,
       )
@@ -132,99 +150,21 @@ fun SettingsScreen(
           icon = Icons.Rounded.UploadFile,
           title = stringResource(R.string.import_config_file),
           subtitle = stringResource(R.string.import_config_file_desc),
-          onClick = { filePickerLauncher.launch(arrayOf("*/*")) },
+          onClick = { pendingProtectedAction = ProtectedConfigAction.IMPORT_FILE },
           testTag = "import_config_file_card",
         )
         CustomConfigActionCard(
           icon = Icons.Rounded.VpnKey,
           title = stringResource(R.string.paste_config_key),
           subtitle = stringResource(R.string.paste_config_key_desc),
-          onClick = { showPasteDialog = true },
+          onClick = { pendingProtectedAction = ProtectedConfigAction.PASTE_KEY },
           testTag = "paste_config_key_card",
         )
       }
 
       Spacer(modifier = Modifier.height(22.dp))
 
-      Text(
-        text = "TUNNEL PROTOCOL",
-        color = CyberCyan,
-        style = MaterialTheme.typography.labelSmall,
-      )
-      Spacer(modifier = Modifier.height(10.dp))
-
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        VpnProtocol.entries.forEach { protocol ->
-          val selected = uiState.protocol == protocol
-          Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = CyberCard,
-            border =
-              BorderStroke(
-                width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) CyberCyan else CyberCardBorder,
-              ),
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .clickable { onSelectProtocol(protocol) }
-                .testTag("protocol_option_${protocol.name.lowercase()}"),
-          ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Lock,
-                contentDescription = null,
-                tint = if (selected) CyberCyan else CyberTextSecondary,
-                modifier = Modifier.size(22.dp),
-              )
-              Spacer(modifier = Modifier.width(12.dp))
-              Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                  Text(
-                    text = protocol.title,
-                    color = CyberTextPrimary,
-                    style = MaterialTheme.typography.titleMedium,
-                  )
-                  Spacer(modifier = Modifier.width(8.dp))
-                  Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color =
-                      if (selected) CyberCyan.copy(alpha = 0.16f) else CyberPillSurface,
-                  ) {
-                    Text(
-                      text = protocol.badge,
-                      color = if (selected) CyberCyan else CyberTextSecondary,
-                      style = MaterialTheme.typography.labelSmall,
-                      modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                  }
-                }
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                  text = protocol.subtitle,
-                  color = CyberTextSecondary,
-                  style = MaterialTheme.typography.bodyMedium,
-                )
-              }
-              if (selected) {
-                Icon(
-                  imageVector = Icons.Rounded.CheckCircle,
-                  contentDescription = "Active protocol",
-                  tint = CyberCyan,
-                  modifier = Modifier.size(20.dp),
-                )
-              }
-            }
-          }
-        }
-      }
-
-      Spacer(modifier = Modifier.height(22.dp))
-
+      // PROTECTION CONTROLS SECTION
       Text(
         text = "PROTECTION CONTROLS",
         color = CyberCyan,

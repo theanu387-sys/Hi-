@@ -130,8 +130,8 @@ fun AccountScreen(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                   text =
-                    if (uiState.isConnected) "Encrypted • ${uiState.protocol.title}"
-                    else "Standby • ${uiState.protocol.title}",
+                    if (uiState.isConnected) "Encrypted Tunnel Active"
+                    else "Standby • Ready",
                   color = CyberTextSecondary,
                   style = MaterialTheme.typography.bodyMedium,
                 )
@@ -145,8 +145,11 @@ fun AccountScreen(
             icon = Icons.Rounded.Security,
             label = "Virtual Endpoint",
             value =
-              if (uiState.isConnected) uiState.selectedServer.endpointIp
-              else "Disconnected",
+              when {
+                !uiState.isConnected -> "Disconnected"
+                uiState.selectedServer.isCustom -> "••••• (Protected)"
+                else -> uiState.selectedServer.endpointIp
+              },
           )
           Spacer(modifier = Modifier.height(10.dp))
           DiagnosticRow(
