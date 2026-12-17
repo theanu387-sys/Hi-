@@ -20,11 +20,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AltRoute
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.WifiProtectedSetup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +36,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.VpnProtocol
 import com.example.model.VpnUiState
+import com.example.ui.components.PasteConfigDialog
+import com.example.ui.components.rememberConfigFilePickerLauncher
 import com.example.ui.theme.CyberCard
 import com.example.ui.theme.CyberCardBorder
 import com.example.ui.theme.CyberCyan
@@ -60,10 +69,29 @@ fun SettingsScreen(
   onToggleAutoConnect: (Boolean) -> Unit,
   onToggleDnsShield: (Boolean) -> Unit,
   onToggleSplitTunneling: (Boolean) -> Unit,
+  onImportCustomConfig: (name: String, configText: String) -> Boolean,
+  onImportError: (String) -> Unit,
   onNavigateBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   BackHandler(onBack = onNavigateBack)
+
+  var showPasteDialog by remember { mutableStateOf(false) }
+
+  val filePickerLauncher =
+    rememberConfigFilePickerLauncher(
+      onConfigImported = { name, content ->
+        onImportCustomConfig(name, content)
+      },
+      onImportError = onImportError,
+    )
+
+  if (showPasteDialog) {
+    PasteConfigDialog(
+      onDismiss = { showPasteDialog = false },
+      onSave = onImportCustomConfig,
+    )
+  }
 
   Box(
     contentAlignment = Alignment.TopCenter,
@@ -84,12 +112,39 @@ fun SettingsScreen(
       )
       Spacer(modifier = Modifier.height(4.dp))
       Text(
-        text = "Encryption protocol & defensive network rules",
+        text = "Encryption protocol, custom configs & defensive rules",
         color = CyberTextSecondary,
         style = MaterialTheme.typography.bodyMedium,
       )
 
       Spacer(modifier = Modifier.height(20.dp))
+
+      // CUSTOM CONFIGURATION SECTION
+      Text(
+        text = stringResource(R.string.custom_config_section),
+        color = CyberCyan,
+        style = MaterialTheme.typography.labelSmall,
+      )
+      Spacer(modifier = Modifier.height(10.dp))
+
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        CustomConfigActionCard(
+          icon = Icons.Rounded.UploadFile,
+          title = stringResource(R.string.import_config_file),
+          subtitle = stringResource(R.string.import_config_file_desc),
+          onClick = { filePickerLauncher.launch(arrayOf("*/*")) },
+          testTag = "import_config_file_card",
+        )
+        CustomConfigActionCard(
+          icon = Icons.Rounded.VpnKey,
+          title = stringResource(R.string.paste_config_key),
+          subtitle = stringResource(R.string.paste_config_key_desc),
+          onClick = { showPasteDialog = true },
+          testTag = "paste_config_key_card",
+        )
+      }
+
+      Spacer(modifier = Modifier.height(22.dp))
 
       Text(
         text = "TUNNEL PROTOCOL",
@@ -213,6 +268,60 @@ fun SettingsScreen(
       }
 
       Spacer(modifier = Modifier.height(16.dp))
+    }
+  }
+}
+
+@Composable
+private fun CustomConfigActionCard(
+  icon: ImageVector,
+  title: String,
+  subtitle: String,
+  onClick: () -> Unit,
+  testTag: String,
+) {
+  Surface(
+    shape = RoundedCornerShape(16.dp),
+    color = CyberCard,
+    border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.28f)),
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp))
+        .clickable(onClick = onClick)
+        .testTag(testTag),
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = CyberCyan,
+        modifier = Modifier.size(22.dp),
+      )
+      Spacer(modifier = Modifier.width(12.dp))
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = title,
+          color = CyberTextPrimary,
+          style = MaterialTheme.typography.titleMedium,
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+          text = subtitle,
+          color = CyberTextSecondary,
+          style = MaterialTheme.typography.bodyMedium,
+        )
+      }
+      Spacer(modifier = Modifier.width(8.dp))
+      Icon(
+        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+        contentDescription = null,
+        tint = CyberTextSecondary,
+        modifier = Modifier.size(22.dp),
+      )
     }
   }
 }

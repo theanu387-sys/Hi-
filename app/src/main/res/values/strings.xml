@@ -20,8 +20,18 @@
     <string name="cd_server_select">Select VPN server</string>
     <string name="cd_download_speed">Download speed</string>
     <string name="cd_upload_speed">Upload speed</string>
+    <string name="cd_refresh_servers">Refresh server list</string>
+    <string name="cd_add_custom_server">Add custom configuration</string>
+    <string name="cd_delete_custom_server">Delete custom server</string>
     <string name="servers_title">Global Servers</string>
     <string name="servers_search_hint">Search country or node…</string>
     <string name="settings_title">Tunnel Settings</string>
     <string name="account_title">Device &amp; Tunnel</string>
+    <string name="custom_config_section">CUSTOM CONFIGURATION</string>
+    <string name="import_config_file">Import Config File</string>
+    <string name="import_config_file_desc">Load .conf, .ovpn, .json, or .txt from storage</string>
+    <string name="paste_config_key">Paste Config / Key</string>
+    <string name="paste_config_key_desc">Enter WireGuard, OpenVPN, or V2Ray/VMess/VLESS link</string>
+    <string name="custom_servers_header">Custom Servers</string>
+    <string name="custom_badge">Custom</string>
 </resources>

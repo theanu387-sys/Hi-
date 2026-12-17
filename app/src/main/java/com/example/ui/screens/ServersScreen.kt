@@ -24,12 +24,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -39,7 +44,10 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,14 +60,18 @@ import com.example.R
 import com.example.model.ServerRegion
 import com.example.model.VpnServer
 import com.example.model.VpnUiState
+import com.example.ui.components.PasteConfigDialog
 import com.example.ui.components.ServerFlagIcon
+import com.example.ui.components.rememberConfigFilePickerLauncher
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberCard
 import com.example.ui.theme.CyberCardBorder
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.CyberGreen
 import com.example.ui.theme.CyberNavy
+import com.example.ui.theme.CyberNavyDeep
 import com.example.ui.theme.CyberPillSurface
+import com.example.ui.theme.CyberRed
 import com.example.ui.theme.CyberTextPrimary
 import com.example.ui.theme.CyberTextSecondary
 import com.example.ui.theme.MonoBadgeStyle
@@ -68,6 +80,10 @@ import com.example.ui.theme.MonoBadgeStyle
 fun ServersScreen(
   uiState: VpnUiState,
   onSelectServer: (VpnServer) -> Unit,
+  onRefreshServers: () -> Unit,
+  onImportCustomConfig: (name: String, configText: String) -> Boolean,
+  onImportError: (String) -> Unit,
+  onDeleteCustomServer: (String) -> Unit,
   onSearchQueryChange: (String) -> Unit,
   onSelectRegion: (ServerRegion) -> Unit,
   onNavigateBack: () -> Unit,
@@ -75,16 +91,43 @@ fun ServersScreen(
 ) {
   BackHandler(onBack = onNavigateBack)
 
+  var showAddDialog by remember { mutableStateOf(false) }
+
+  val filePickerLauncher =
+    rememberConfigFilePickerLauncher(
+      onConfigImported = { name, content -> onImportCustomConfig(name, content) },
+      onImportError = onImportError,
+    )
+
+  if (showAddDialog) {
+    PasteConfigDialog(
+      onDismiss = { showAddDialog = false },
+      onSave = onImportCustomConfig,
+      onPickFileClick = { filePickerLauncher.launch(arrayOf("*/*")) },
+    )
+  }
+
+  val query = uiState.searchQuery.trim()
+  val filteredCustomServers =
+    remember(uiState.customServers, query) {
+      uiState.customServers.filter { server ->
+        query.isEmpty() ||
+          server.displayName.contains(query, ignoreCase = true) ||
+          server.city.contains(query, ignoreCase = true) ||
+          server.endpointIp.contains(query, ignoreCase = true)
+      }
+    }
+
   val filteredServers =
-    remember(uiState.servers, uiState.searchQuery, uiState.selectedRegion) {
+    remember(uiState.servers, query, uiState.selectedRegion) {
       uiState.servers.filter { server ->
         val matchesRegion =
           uiState.selectedRegion == ServerRegion.ALL || server.region == uiState.selectedRegion
-        val query = uiState.searchQuery.trim()
         val matchesQuery =
           query.isEmpty() ||
             server.displayName.contains(query, ignoreCase = true) ||
             server.country.contains(query, ignoreCase = true) ||
+            server.countryCode.contains(query, ignoreCase = true) ||
             server.city.contains(query, ignoreCase = true)
         matchesRegion && matchesQuery
       }
@@ -103,19 +146,60 @@ fun ServersScreen(
     ) {
       Spacer(modifier = Modifier.height(14.dp))
 
-      Text(
-        text = stringResource(R.string.servers_title),
-        color = CyberTextPrimary,
-        style = MaterialTheme.typography.headlineMedium,
-      )
-      Spacer(modifier = Modifier.height(4.dp))
-      Text(
-        text = "${uiState.servers.size} encrypted nodes online",
-        color = CyberTextSecondary,
-        style = MaterialTheme.typography.bodyMedium,
-      )
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = stringResource(R.string.servers_title),
+            color = CyberTextPrimary,
+            style = MaterialTheme.typography.headlineMedium,
+          )
+          Spacer(modifier = Modifier.height(4.dp))
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+              modifier =
+                Modifier
+                  .size(7.dp)
+                  .clip(CircleShape)
+                  .background(if (uiState.isUsingOfflineCache) CyberAmber else CyberGreen)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = "${uiState.servers.size} nodes • ${uiState.serverSyncLabel}",
+              color = CyberTextSecondary,
+              style = MaterialTheme.typography.bodyMedium,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
 
-      Spacer(modifier = Modifier.height(14.dp))
+        IconButton(
+          onClick = onRefreshServers,
+          enabled = !uiState.isRefreshingServers,
+          modifier = Modifier.testTag("refresh_servers_button"),
+        ) {
+          if (uiState.isRefreshingServers) {
+            CircularProgressIndicator(
+              color = CyberCyan,
+              strokeWidth = 2.dp,
+              modifier = Modifier.size(22.dp),
+            )
+          } else {
+            Icon(
+              imageVector = Icons.Rounded.Refresh,
+              contentDescription = stringResource(R.string.cd_refresh_servers),
+              tint = CyberCyan,
+              modifier = Modifier.size(24.dp),
+            )
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(12.dp))
 
       OutlinedTextField(
         value = uiState.searchQuery,
@@ -192,7 +276,7 @@ fun ServersScreen(
 
       Spacer(modifier = Modifier.height(10.dp))
 
-      if (filteredServers.isEmpty()) {
+      if (filteredCustomServers.isEmpty() && filteredServers.isEmpty()) {
         Box(
           contentAlignment = Alignment.Center,
           modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -221,9 +305,38 @@ fun ServersScreen(
       } else {
         LazyColumn(
           verticalArrangement = Arrangement.spacedBy(10.dp),
-          contentPadding = PaddingValues(bottom = 16.dp),
+          contentPadding = PaddingValues(bottom = 88.dp),
           modifier = Modifier.fillMaxSize(),
         ) {
+          if (filteredCustomServers.isNotEmpty()) {
+            item(key = "header_custom_servers") {
+              Text(
+                text = stringResource(R.string.custom_servers_header).uppercase(),
+                color = CyberCyan,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+              )
+            }
+            items(filteredCustomServers, key = { it.id }) { customServer ->
+              CustomServerListItemCard(
+                server = customServer,
+                isSelected = customServer.id == uiState.selectedServer.id,
+                onClick = { onSelectServer(customServer) },
+                onDelete = { onDeleteCustomServer(customServer.id) },
+              )
+            }
+            if (filteredServers.isNotEmpty()) {
+              item(key = "header_global_nodes") {
+                Text(
+                  text = "GITHUB CLOUD NODES",
+                  color = CyberTextSecondary,
+                  style = MaterialTheme.typography.labelSmall,
+                  modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                )
+              }
+            }
+          }
+
           items(filteredServers, key = { it.id }) { server ->
             val isSelected = server.id == uiState.selectedServer.id
             ServerListItemCard(
@@ -235,6 +348,115 @@ fun ServersScreen(
         }
       }
     }
+
+    FloatingActionButton(
+      onClick = { showAddDialog = true },
+      containerColor = CyberCyan,
+      contentColor = CyberNavyDeep,
+      shape = CircleShape,
+      modifier =
+        Modifier
+          .align(Alignment.BottomEnd)
+          .padding(end = 20.dp, bottom = 16.dp)
+          .testTag("add_custom_fab"),
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.Add,
+        contentDescription = stringResource(R.string.cd_add_custom_server),
+      )
+    }
+  }
+}
+
+@Composable
+private fun CustomServerListItemCard(
+  server: VpnServer,
+  isSelected: Boolean,
+  onClick: () -> Unit,
+  onDelete: () -> Unit,
+) {
+  Surface(
+    shape = RoundedCornerShape(16.dp),
+    color = CyberCard,
+    border =
+      BorderStroke(
+        width = if (isSelected) 1.5.dp else 1.dp,
+        color = if (isSelected) CyberCyan else CyberCyan.copy(alpha = 0.25f),
+      ),
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp))
+        .clickable(onClick = onClick)
+        .testTag("custom_server_item_${server.id}"),
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
+    ) {
+      ServerFlagIcon(
+        flagCode = server.flagCode,
+        countryCode = server.countryCode,
+        isCustom = true,
+        size = 38.dp,
+      )
+
+      Spacer(modifier = Modifier.width(12.dp))
+
+      Column(modifier = Modifier.weight(1f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(
+            text = server.displayName,
+            color = CyberTextPrimary,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Surface(
+            shape = RoundedCornerShape(6.dp),
+            color = CyberCyan.copy(alpha = 0.16f),
+          ) {
+            Text(
+              text = stringResource(R.string.custom_badge),
+              color = CyberCyan,
+              style = MaterialTheme.typography.labelSmall,
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+          }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+          text = "${server.city} • ${server.endpointIp}",
+          color = CyberTextSecondary,
+          style = MaterialTheme.typography.bodyMedium,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+
+      if (isSelected) {
+        Icon(
+          imageVector = Icons.Rounded.CheckCircle,
+          contentDescription = "Selected server",
+          tint = CyberCyan,
+          modifier = Modifier.size(18.dp),
+        )
+      }
+
+      IconButton(
+        onClick = onDelete,
+        modifier = Modifier.testTag("delete_custom_${server.id}"),
+      ) {
+        Icon(
+          imageVector = Icons.Outlined.Delete,
+          contentDescription = stringResource(R.string.cd_delete_custom_server),
+          tint = CyberRed.copy(alpha = 0.85f),
+          modifier = Modifier.size(20.dp),
+        )
+      }
+    }
   }
 }
 
@@ -244,7 +466,11 @@ private fun ServerListItemCard(
   isSelected: Boolean,
   onClick: () -> Unit,
 ) {
-  val pingColor = if (server.latencyMs <= 30) CyberGreen else if (server.latencyMs <= 55) CyberCyan else CyberAmber
+  val pingColor =
+    if (server.latencyMs <= 30) CyberGreen
+    else if (server.latencyMs <= 55) CyberCyan
+    else CyberAmber
+
   Surface(
     shape = RoundedCornerShape(16.dp),
     color = CyberCard,
@@ -264,7 +490,12 @@ private fun ServerListItemCard(
       verticalAlignment = Alignment.CenterVertically,
       modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
-      ServerFlagIcon(flagCode = server.flagCode, size = 38.dp)
+      ServerFlagIcon(
+        flagCode = server.flagCode,
+        countryCode = server.countryCode,
+        isCustom = server.isCustom,
+        size = 38.dp,
+      )
 
       Spacer(modifier = Modifier.width(14.dp))
 

@@ -1,10 +1,17 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.VpnKey
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -12,10 +19,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.model.FlagCode
 import com.example.ui.theme.CyberCardBorder
+import com.example.ui.theme.CyberCyan
+import com.example.ui.theme.CyberPillSurface
+import com.example.ui.theme.SpaceGroteskFontFamily
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -24,8 +37,51 @@ import kotlin.math.sin
 fun ServerFlagIcon(
   flagCode: FlagCode,
   modifier: Modifier = Modifier,
+  countryCode: String = "",
+  isCustom: Boolean = false,
   size: Dp = 36.dp,
 ) {
+  if (isCustom) {
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier =
+        modifier
+          .size(size)
+          .clip(CircleShape)
+          .background(CyberCyan.copy(alpha = 0.14f))
+          .border(1.dp, CyberCyan.copy(alpha = 0.45f), CircleShape),
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.VpnKey,
+        contentDescription = null,
+        tint = CyberCyan,
+        modifier = Modifier.size(size * 0.52f),
+      )
+    }
+    return
+  }
+
+  if (flagCode == FlagCode.OTHER) {
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier =
+        modifier
+          .size(size)
+          .clip(CircleShape)
+          .background(CyberPillSurface)
+          .border(1.dp, CyberCyan.copy(alpha = 0.35f), CircleShape),
+    ) {
+      Text(
+        text = countryCode.take(2).uppercase(Locale.US).ifEmpty { "GL" },
+        color = CyberCyan,
+        fontFamily = SpaceGroteskFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = (size.value * 0.34f).sp,
+      )
+    }
+    return
+  }
+
   Canvas(
     modifier =
       modifier
@@ -43,6 +99,25 @@ fun ServerFlagIcon(
           color = Color(0xFFBC002D),
           radius = w * 0.27f,
           center = Offset(w * 0.5f, h * 0.5f),
+        )
+      }
+      FlagCode.KR -> {
+        drawRect(color = Color.White, size = this.size)
+        drawArc(
+          color = Color(0xFFCD2E3A),
+          startAngle = 180f,
+          sweepAngle = 180f,
+          useCenter = true,
+          topLeft = Offset(w * 0.25f, h * 0.25f),
+          size = Size(w * 0.5f, h * 0.5f),
+        )
+        drawArc(
+          color = Color(0xFF0047A0),
+          startAngle = 0f,
+          sweepAngle = 180f,
+          useCenter = true,
+          topLeft = Offset(w * 0.25f, h * 0.25f),
+          size = Size(w * 0.5f, h * 0.5f),
         )
       }
       FlagCode.DE -> {
@@ -71,6 +146,37 @@ fun ServerFlagIcon(
           size = Size(w, h / 3f + 1f),
         )
       }
+      FlagCode.FR -> {
+        drawRect(color = Color(0xFF0055A4), size = Size(w / 3f, h))
+        drawRect(
+          color = Color.White,
+          topLeft = Offset(w / 3f, 0f),
+          size = Size(w / 3f, h),
+        )
+        drawRect(
+          color = Color(0xFFEF4135),
+          topLeft = Offset(2f * w / 3f, 0f),
+          size = Size(w / 3f + 1f, h),
+        )
+      }
+      FlagCode.IN -> {
+        drawRect(color = Color(0xFFFF9933), size = Size(w, h / 3f))
+        drawRect(
+          color = Color.White,
+          topLeft = Offset(0f, h / 3f),
+          size = Size(w, h / 3f),
+        )
+        drawRect(
+          color = Color(0xFF138808),
+          topLeft = Offset(0f, 2f * h / 3f),
+          size = Size(w, h / 3f + 1f),
+        )
+        drawCircle(
+          color = Color(0xFF000080),
+          radius = w * 0.10f,
+          center = Offset(w * 0.5f, h * 0.5f),
+        )
+      }
       FlagCode.CH -> {
         drawRect(color = Color(0xFFD52B1E), size = this.size)
         drawRect(
@@ -82,6 +188,24 @@ fun ServerFlagIcon(
           color = Color.White,
           topLeft = Offset(w * 0.22f, h * 0.41f),
           size = Size(w * 0.56f, h * 0.18f),
+        )
+      }
+      FlagCode.CA -> {
+        drawRect(color = Color(0xFFFF0000), size = Size(w * 0.27f, h))
+        drawRect(
+          color = Color.White,
+          topLeft = Offset(w * 0.27f, 0f),
+          size = Size(w * 0.46f, h),
+        )
+        drawRect(
+          color = Color(0xFFFF0000),
+          topLeft = Offset(w * 0.73f, 0f),
+          size = Size(w * 0.27f + 1f, h),
+        )
+        drawCircle(
+          color = Color(0xFFFF0000),
+          radius = w * 0.12f,
+          center = Offset(w * 0.5f, h * 0.5f),
         )
       }
       FlagCode.GB -> {
@@ -157,7 +281,6 @@ fun ServerFlagIcon(
       }
       FlagCode.AU -> {
         drawRect(color = Color(0xFF00008B), size = this.size)
-        // Union Jack corner accent
         drawRect(
           color = Color.White,
           topLeft = Offset(w * 0.21f, 0f),
@@ -178,7 +301,6 @@ fun ServerFlagIcon(
           topLeft = Offset(0f, h * 0.22f),
           size = Size(w * 0.5f, h * 0.06f),
         )
-        // Commonwealth + Southern Cross stars
         listOf(
           0.26f to 0.72f,
           0.74f to 0.26f,
@@ -193,6 +315,7 @@ fun ServerFlagIcon(
           )
         }
       }
+      FlagCode.OTHER -> Unit
     }
   }
 }
@@ -202,12 +325,10 @@ private fun DrawScope.drawSingaporeFlag(w: Float, h: Float) {
   drawRect(color = sgRed, topLeft = Offset.Zero, size = Size(w, h * 0.5f))
   drawRect(color = Color.White, topLeft = Offset(0f, h * 0.5f), size = Size(w, h * 0.5f))
 
-  // Crescent moon in top-left
   val moonCenter = Offset(w * 0.30f, h * 0.26f)
   drawCircle(color = Color.White, radius = w * 0.145f, center = moonCenter)
   drawCircle(color = sgRed, radius = w * 0.125f, center = Offset(w * 0.345f, h * 0.26f))
 
-  // Five stars arranged in a circle
   val starCenter = Offset(w * 0.41f, h * 0.26f)
   val orbit = w * 0.085f
   for (i in 0 until 5) {

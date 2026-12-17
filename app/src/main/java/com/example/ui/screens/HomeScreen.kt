@@ -329,21 +329,45 @@ private fun ActiveServerCard(
       verticalAlignment = Alignment.CenterVertically,
       modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
     ) {
-      ServerFlagIcon(flagCode = server.flagCode, size = 38.dp)
+      ServerFlagIcon(
+        flagCode = server.flagCode,
+        countryCode = server.countryCode,
+        isCustom = server.isCustom,
+        size = 38.dp,
+      )
 
       Spacer(modifier = Modifier.width(14.dp))
 
       Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = server.displayName,
-          color = CyberTextPrimary,
-          style = MaterialTheme.typography.titleMedium,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(
+            text = server.displayName,
+            color = CyberTextPrimary,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+          )
+          if (server.isCustom) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Surface(
+              shape = RoundedCornerShape(6.dp),
+              color = CyberCyan.copy(alpha = 0.16f),
+            ) {
+              Text(
+                text = stringResource(R.string.custom_badge),
+                color = CyberCyan,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+              )
+            }
+          }
+        }
         Spacer(modifier = Modifier.height(3.dp))
         Text(
-          text = "${server.latencyMs} ms",
+          text =
+            if (server.isCustom) "${server.city} • ${server.latencyMs} ms"
+            else "${server.latencyMs} ms",
           color = CyberCyan,
           style = MonoBadgeStyle.copy(fontSize = 13.sp, letterSpacing = 0.3.sp),
         )

@@ -5,18 +5,34 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.VpnPreferencesRepository
 import com.example.model.DefaultServers
+import com.example.model.FlagCode
 import com.example.model.ServerRegion
 import com.example.model.VpnProtocol
 import com.example.model.VpnServer
 import com.example.model.VpnTab
 import com.example.model.VpnUiState
+import com.example.network.GitHubServerApi
+import com.example.vpn.CyberVpnService
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+sealed interface VpnServiceCommand {
+  data class Connect(val server: VpnServer, val dnsShieldEnabled: Boolean) : VpnServiceCommand
+  data object Disconnect : VpnServiceCommand
+}
 
 class VpnViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -25,20 +41,35 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
   private val _uiState = MutableStateFlow(VpnUiState())
   val uiState: StateFlow<VpnUiState> = _uiState.asStateFlow()
 
+  private val _serviceCommands = MutableSharedFlow<VpnServiceCommand>(extraBufferCapacity = 4)
+  val serviceCommands: SharedFlow<VpnServiceCommand> = _serviceCommands.asSharedFlow()
+
+  private val _uiMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+  val uiMessages: SharedFlow<String> = _uiMessages.asSharedFlow()
+
   private var tickCounter = 0
 
   init {
     observeSavedSettings()
+    observeTunnelService()
+    refreshServers(isAutoFetch = true)
     startTelemetryLoop()
   }
 
   private fun observeSavedSettings() {
     viewModelScope.launch {
       repository.settingsFlow.collect { saved ->
-        val matchedServer =
-          DefaultServers.find { it.id == saved.selectedServerId } ?: DefaultServers.first()
         _uiState.update { state ->
+          val remoteList =
+            saved.cachedRemoteServers.ifEmpty { DefaultServers }
+          val combined = saved.customServers + remoteList
+          val matchedServer =
+            combined.find { it.id == saved.selectedServerId }
+              ?: combined.firstOrNull()
+              ?: DefaultServers.first()
           state.copy(
+            servers = remoteList,
+            customServers = saved.customServers,
             selectedServer = matchedServer,
             protocol = saved.protocol,
             killSwitchEnabled = saved.killSwitchEnabled,
@@ -47,9 +78,104 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
             splitTunnelingEnabled = saved.splitTunnelingEnabled,
             downloadMbps = if (state.isConnected) matchedServer.baseDownloadMbps else 0f,
             uploadMbps = if (state.isConnected) matchedServer.baseUploadMbps else 0f,
+            serverSyncLabel =
+              if (saved.lastSyncEpochMs > 0L && state.isUsingOfflineCache) {
+                "Cached • ${formatSyncTime(saved.lastSyncEpochMs)}"
+              } else {
+                state.serverSyncLabel
+              },
           )
         }
       }
+    }
+  }
+
+  private fun observeTunnelService() {
+    viewModelScope.launch {
+      CyberVpnService.tunnelState.collect { tunnel ->
+        if (tunnel.lastError != null) {
+          _uiState.update {
+            it.copy(
+              isConnected = false,
+              downloadMbps = 0f,
+              uploadMbps = 0f,
+              activeTunnelConfigSummary = "",
+            )
+          }
+          _uiMessages.tryEmit(tunnel.lastError)
+        } else if (tunnel.isTunnelActive) {
+          _uiState.update {
+            it.copy(
+              isConnected = true,
+              activeTunnelConfigSummary =
+                "${tunnel.detectedFormat} • ${tunnel.parsedEndpoint}",
+            )
+          }
+        }
+      }
+    }
+  }
+
+  fun refreshServers(isAutoFetch: Boolean = false) {
+    viewModelScope.launch {
+      _uiState.update {
+        it.copy(
+          isRefreshingServers = true,
+          serverSyncLabel = "Syncing from GitHub…",
+        )
+      }
+      val fetchResult =
+        withContext(Dispatchers.IO) {
+          runCatching {
+            val dtos = GitHubServerApi.service.fetchServers()
+            dtos.mapIndexedNotNull { idx, dto -> GitHubServerApi.mapDtoToServer(dto, idx) }
+          }
+        }
+
+      fetchResult.fold(
+        onSuccess = { remoteServers ->
+          if (remoteServers.isNotEmpty()) {
+            val nowMs = System.currentTimeMillis()
+            repository.saveCachedRemoteServers(remoteServers, nowMs)
+            _uiState.update { state ->
+              val all = state.customServers + remoteServers
+              val updatedSelected =
+                all.find { it.id == state.selectedServer.id }
+                  ?: if (state.selectedServer.isCustom) state.selectedServer else remoteServers.first()
+              state.copy(
+                servers = remoteServers,
+                selectedServer = updatedSelected,
+                isRefreshingServers = false,
+                isUsingOfflineCache = false,
+                serverSyncLabel = "Live • ${formatSyncTime(nowMs)}",
+              )
+            }
+            if (!isAutoFetch) {
+              _uiMessages.tryEmit("Updated ${remoteServers.size} servers from GitHub")
+            }
+          } else {
+            _uiState.update {
+              it.copy(
+                isRefreshingServers = false,
+                isUsingOfflineCache = true,
+                serverSyncLabel = "Offline cache active",
+              )
+            }
+          }
+        },
+        onFailure = {
+          _uiState.update { state ->
+            state.copy(
+              isRefreshingServers = false,
+              isUsingOfflineCache = true,
+              serverSyncLabel = "Offline cache (${state.servers.size} nodes)",
+            )
+          }
+          if (!isAutoFetch) {
+            _uiMessages.tryEmit("Offline mode: using cached server list")
+          }
+        },
+      )
     }
   }
 
@@ -68,9 +194,10 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
               (state.selectedServer.baseDownloadMbps + downWave).coerceAtLeast(1.0f)
             val currentUp =
               (state.selectedServer.baseUploadMbps + upWave).coerceAtLeast(0.5f)
-            // Keep first tick right around 45.2 / 18.6 for initial Singapore values, then live jitter
-            val displayDown = if (tickCounter <= 1) state.selectedServer.baseDownloadMbps else currentDown
-            val displayUp = if (tickCounter <= 1) state.selectedServer.baseUploadMbps else currentUp
+            val displayDown =
+              if (tickCounter <= 1) state.selectedServer.baseDownloadMbps else currentDown
+            val displayUp =
+              if (tickCounter <= 1) state.selectedServer.baseUploadMbps else currentUp
             state.copy(
               elapsedSeconds = state.elapsedSeconds + 1L,
               downloadMbps = displayDown,
@@ -85,12 +212,47 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun toggleConnection() {
+    val current = _uiState.value
+    if (current.isConnected) {
+      _uiState.update {
+        it.copy(
+          isConnected = false,
+          downloadMbps = 0f,
+          uploadMbps = 0f,
+          activeTunnelConfigSummary = "",
+        )
+      }
+      _serviceCommands.tryEmit(VpnServiceCommand.Disconnect)
+    } else {
+      _serviceCommands.tryEmit(
+        VpnServiceCommand.Connect(
+          server = current.selectedServer,
+          dnsShieldEnabled = current.dnsShieldEnabled,
+        )
+      )
+    }
+  }
+
+  fun onVpnPermissionOutcome(granted: Boolean, pendingServer: VpnServer?) {
+    if (!granted || pendingServer == null) {
+      _uiState.update {
+        it.copy(
+          isConnected = false,
+          downloadMbps = 0f,
+          uploadMbps = 0f,
+        )
+      }
+      _uiMessages.tryEmit("VPN permission is required to start the tunnel")
+      return
+    }
+    val parsed = CyberVpnService.parseConfig(pendingServer.config, pendingServer.endpointIp)
     _uiState.update { state ->
-      val nextConnected = !state.isConnected
       state.copy(
-        isConnected = nextConnected,
-        downloadMbps = if (nextConnected) state.selectedServer.baseDownloadMbps else 0f,
-        uploadMbps = if (nextConnected) state.selectedServer.baseUploadMbps else 0f,
+        isConnected = true,
+        selectedServer = pendingServer,
+        downloadMbps = pendingServer.baseDownloadMbps,
+        uploadMbps = pendingServer.baseUploadMbps,
+        activeTunnelConfigSummary = "${parsed.formatLabel} • ${parsed.endpoint}",
       )
     }
   }
@@ -101,15 +263,97 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
 
   fun selectServer(server: VpnServer, navigateHome: Boolean = true) {
     viewModelScope.launch { repository.setSelectedServerId(server.id) }
+    val wasConnected = _uiState.value.isConnected
     _uiState.update { state ->
       state.copy(
         selectedServer = server,
-        isConnected = true,
-        downloadMbps = server.baseDownloadMbps,
-        uploadMbps = server.baseUploadMbps,
+        downloadMbps = if (wasConnected) server.baseDownloadMbps else 0f,
+        uploadMbps = if (wasConnected) server.baseUploadMbps else 0f,
         selectedTab = if (navigateHome) VpnTab.HOME else state.selectedTab,
       )
     }
+    if (wasConnected) {
+      _serviceCommands.tryEmit(
+        VpnServiceCommand.Connect(
+          server = server,
+          dnsShieldEnabled = _uiState.value.dnsShieldEnabled,
+        )
+      )
+    }
+  }
+
+  fun importCustomConfig(rawName: String, rawConfig: String): Boolean {
+    val cleanConfig = rawConfig.trim()
+    if (cleanConfig.isEmpty()) {
+      _uiMessages.tryEmit("Configuration text cannot be empty")
+      return false
+    }
+
+    val existingCount = _uiState.value.customServers.size
+    val parsed = CyberVpnService.parseConfig(cleanConfig)
+    val cleanName =
+      rawName.trim().ifEmpty { "Custom ${parsed.formatLabel} #${existingCount + 1}" }
+
+    val customServer =
+      VpnServer(
+        id = "custom-${System.currentTimeMillis()}",
+        displayName = cleanName,
+        country = "Custom Profile",
+        city = parsed.formatLabel,
+        countryCode = "CUSTOM",
+        latencyMs = 15,
+        region = ServerRegion.ALL,
+        loadPercent = 12,
+        flagCode = FlagCode.OTHER,
+        mapNormX = 0.50f,
+        mapNormY = 0.45f,
+        baseDownloadMbps = 48.5f,
+        baseUploadMbps = 20.4f,
+        endpointIp = parsed.endpoint,
+        config = cleanConfig,
+        isCustom = true,
+      )
+
+    val updatedCustomList = listOf(customServer) + _uiState.value.customServers
+    viewModelScope.launch {
+      repository.saveCustomServers(updatedCustomList)
+      repository.setSelectedServerId(customServer.id)
+    }
+    _uiState.update { state ->
+      state.copy(
+        customServers = updatedCustomList,
+        selectedServer = customServer,
+      )
+    }
+    _uiMessages.tryEmit("Saved custom server \"$cleanName\"")
+    return true
+  }
+
+  fun deleteCustomServer(serverId: String) {
+    val current = _uiState.value
+    val updatedCustom = current.customServers.filterNot { it.id == serverId }
+    val fallbackSelected =
+      if (current.selectedServer.id == serverId) {
+        (updatedCustom + current.servers).firstOrNull() ?: DefaultServers.first()
+      } else {
+        current.selectedServer
+      }
+
+    viewModelScope.launch {
+      repository.saveCustomServers(updatedCustom)
+      if (current.selectedServer.id == serverId) {
+        repository.setSelectedServerId(fallbackSelected.id)
+      }
+    }
+    _uiState.update { state ->
+      state.copy(
+        customServers = updatedCustom,
+        selectedServer = fallbackSelected,
+        downloadMbps = if (state.isConnected) fallbackSelected.baseDownloadMbps else 0f,
+        uploadMbps = if (state.isConnected) fallbackSelected.baseUploadMbps else 0f,
+      )
+    }
+    _uiMessages.tryEmit("Removed custom server")
   }
 
   fun updateSearchQuery(query: String) {
@@ -153,5 +397,10 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
         sessionUploadedMb = 0f,
       )
     }
+  }
+
+  private fun formatSyncTime(epochMs: Long): String {
+    val formatter = SimpleDateFormat("HH:mm", Locale.US)
+    return formatter.format(Date(epochMs))
   }
 }
