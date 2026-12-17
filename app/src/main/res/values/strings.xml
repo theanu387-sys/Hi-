@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">CyberVPN</string>
+    <string name="brand_vpn">VPN</string>
+    <string name="status_secure_connection">Secure Connection</string>
+    <string name="status_disconnected_badge">Unprotected</string>
+    <string name="power_connected">CONNECTED</string>
+    <string name="power_disconnected">DISCONNECTED</string>
+    <string name="timer_prefix_secured">SECURED</string>
+    <string name="timer_prefix_paused">PAUSED</string>
+    <string name="label_download">DOWNLOAD</string>
+    <string name="label_upload">UPLOAD</string>
+    <string name="unit_mbps">Mbps</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_servers">Servers</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_account">Account</string>
+    <string name="cd_vpn_shield">VPN security shield</string>
+    <string name="cd_settings_icon">Open settings</string>
+    <string name="cd_power_toggle">Toggle VPN connection</string>
+    <string name="cd_server_select">Select VPN server</string>
+    <string name="cd_download_speed">Download speed</string>
+    <string name="cd_upload_speed">Upload speed</string>
+    <string name="servers_title">Global Servers</string>
+    <string name="servers_search_hint">Search country or node…</string>
+    <string name="settings_title">Tunnel Settings</string>
+    <string name="account_title">Device &amp; Tunnel</string>
+</resources>
