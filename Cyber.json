@@ -1,0 +1,20 @@
+[
+  {
+    "id": "sg-1",
+    "name": "Singapore - Fast Server",
+    "countryCode": "SG",
+    "region": "Asia",
+    "ping": 12,
+    "load": 24,
+    "config": "YOUR_WIREGUARD_OR_V2RAY_CONFIG_HERE"
+  },
+  {
+    "id": "jp-1",
+    "name": "Tokyo - Low Ping Core",
+    "countryCode": "JP",
+    "region": "Asia",
+    "ping": 24,
+    "load": 31,
+    "config": "YOUR_SECOND_SERVER_CONFIG_HERE"
+  }
+]
