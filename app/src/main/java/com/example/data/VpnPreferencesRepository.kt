@@ -12,7 +12,9 @@ import com.example.model.VpnProtocol
 import com.example.model.VpnServer
 import com.example.network.GitHubServerApi
 import com.squareup.moshi.Types
+import java.util.UUID
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.vpnDataStore: DataStore<Preferences> by preferencesDataStore(name = "cyber_vpn_prefs")
@@ -41,6 +43,7 @@ class VpnPreferencesRepository(private val context: Context) {
     val CACHED_REMOTE_SERVERS = stringPreferencesKey("cached_remote_servers_json")
     val CUSTOM_SERVERS = stringPreferencesKey("custom_servers_json")
     val LAST_SYNC_EPOCH_MS = longPreferencesKey("last_sync_epoch_ms")
+    val FALLBACK_DEVICE_SEED = stringPreferencesKey("fallback_device_seed")
   }
 
   private val serverListType =
@@ -67,6 +70,14 @@ class VpnPreferencesRepository(private val context: Context) {
         lastSyncEpochMs = prefs[Keys.LAST_SYNC_EPOCH_MS] ?: 0L,
       )
     }
+
+  suspend fun getOrCreateFallbackSeed(): String {
+    val existing = context.vpnDataStore.data.first()[Keys.FALLBACK_DEVICE_SEED]
+    if (!existing.isNullOrBlank()) return existing
+    val created = UUID.randomUUID().toString()
+    context.vpnDataStore.edit { it[Keys.FALLBACK_DEVICE_SEED] = created }
+    return created
+  }
 
   private fun decodeServers(json: String?): List<VpnServer> {
     if (json.isNullOrBlank()) return emptyList()

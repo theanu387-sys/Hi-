@@ -9,7 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 
-private val AllowedExtensions = setOf("conf", "ovpn", "json", "txt")
+private val AllowedExtensions = setOf("vless", "conf", "ovpn", "json", "txt")
 
 @Composable
 fun rememberConfigFilePickerLauncher(
@@ -25,7 +25,7 @@ fun rememberConfigFilePickerLauncher(
       val displayName = resolveDisplayName(context, uri)
       val ext = displayName.substringAfterLast('.', "").lowercase()
       if (ext.isNotEmpty() && ext !in AllowedExtensions) {
-        onImportError("Unsupported file .$ext (choose .conf, .ovpn, .json, or .txt)")
+        onImportError("Unsupported file .$ext (choose .vless, .conf, .ovpn, .json, or .txt)")
         return@rememberLauncherForActivityResult
       }
       val content =
@@ -36,8 +36,7 @@ fun rememberConfigFilePickerLauncher(
         onImportError("Selected configuration file is empty")
         return@rememberLauncherForActivityResult
       }
-      val cleanServerName = displayName.substringBeforeLast('.').ifBlank { "Imported Config" }
-      onConfigImported(cleanServerName, content)
+      onConfigImported(displayName, content)
     }.onFailure {
       onImportError("Could not read selected file")
     }
@@ -55,5 +54,5 @@ private fun resolveDisplayName(context: Context, uri: Uri): String {
         }
       }
     }
-  return uri.lastPathSegment?.substringAfterLast('/') ?: "custom_config.conf"
+  return uri.lastPathSegment?.substringAfterLast('/') ?: "custom_config.vless"
 }

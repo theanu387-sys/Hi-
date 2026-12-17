@@ -79,6 +79,9 @@ data class VpnServer(
   val endpointIp: String,
   val config: String = "",
   val isCustom: Boolean = false,
+  val isVip: Boolean = false,
+  val expiryTimestamp: Long = 0L,
+  val lockedHardwareId: String = "",
 )
 
 data class VpnUiState(
@@ -87,6 +90,8 @@ data class VpnUiState(
   val selectedServer: VpnServer = DefaultServers.first(),
   val servers: List<VpnServer> = DefaultServers,
   val customServers: List<VpnServer> = emptyList(),
+  val hardwareId: String = "",
+  val vipErrorDialogMessage: String? = null,
   val isRefreshingServers: Boolean = false,
   val serverSyncLabel: String = "Syncing nodes…",
   val isUsingOfflineCache: Boolean = false,

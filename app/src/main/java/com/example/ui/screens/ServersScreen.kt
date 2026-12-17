@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.crypto.VipVlessCrypto
 import com.example.model.ServerRegion
 import com.example.model.VpnServer
 import com.example.model.VpnUiState
@@ -64,6 +65,10 @@ import com.example.ui.components.AdminPasswordDialog
 import com.example.ui.components.PasteConfigDialog
 import com.example.ui.components.ServerFlagIcon
 import com.example.ui.components.rememberConfigFilePickerLauncher
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberCard
 import com.example.ui.theme.CyberCardBorder
@@ -82,6 +87,7 @@ fun ServersScreen(
   uiState: VpnUiState,
   onSelectServer: (VpnServer) -> Unit,
   onRefreshServers: () -> Unit,
+  onImportVipFile: (rawContent: String) -> Boolean,
   onImportCustomConfig: (name: String, configText: String) -> Boolean,
   onImportError: (String) -> Unit,
   onDeleteCustomServer: (String) -> Unit,
@@ -94,19 +100,40 @@ fun ServersScreen(
 
   var showPasswordPrompt by remember { mutableStateOf(false) }
   var showAddDialog by remember { mutableStateOf(false) }
+  var pendingPlainFile by remember { mutableStateOf<Pair<String, String>?>(null) }
 
   val filePickerLauncher =
     rememberConfigFilePickerLauncher(
-      onConfigImported = { name, content -> onImportCustomConfig(name, content) },
+      onConfigImported = { displayName, content ->
+        val isVipFile =
+          VipVlessCrypto.isEncryptedVipContent(content) ||
+            displayName.endsWith(".vless", ignoreCase = true)
+        if (isVipFile) {
+          onImportVipFile(content)
+        } else {
+          val cleanName = displayName.substringBeforeLast('.').ifBlank { "Imported Config" }
+          pendingPlainFile = cleanName to content
+          showPasswordPrompt = true
+        }
+      },
       onImportError = onImportError,
     )
 
   if (showPasswordPrompt) {
     AdminPasswordDialog(
-      onDismiss = { showPasswordPrompt = false },
+      onDismiss = {
+        showPasswordPrompt = false
+        pendingPlainFile = null
+      },
       onVerified = {
         showPasswordPrompt = false
-        showAddDialog = true
+        val plain = pendingPlainFile
+        pendingPlainFile = null
+        if (plain != null) {
+          onImportCustomConfig(plain.first, plain.second)
+        } else {
+          showAddDialog = true
+        }
       },
     )
   }
@@ -362,7 +389,7 @@ fun ServersScreen(
     }
 
     FloatingActionButton(
-      onClick = { showPasswordPrompt = true },
+      onClick = { filePickerLauncher.launch(arrayOf("*/*")) },
       containerColor = CyberCyan,
       contentColor = CyberNavyDeep,
       shape = CircleShape,
@@ -426,12 +453,18 @@ private fun CustomServerListItemCard(
             modifier = Modifier.weight(1f, fill = false),
           )
           Spacer(modifier = Modifier.width(8.dp))
+          val badgeText =
+            when {
+              server.isVip && server.lockedHardwareId.isNotBlank() -> "VIP • Device Locked"
+              server.isVip -> "VIP"
+              else -> stringResource(R.string.custom_badge)
+            }
           Surface(
             shape = RoundedCornerShape(6.dp),
             color = CyberCyan.copy(alpha = 0.16f),
           ) {
             Text(
-              text = stringResource(R.string.custom_badge),
+              text = badgeText,
               color = CyberCyan,
               style = MaterialTheme.typography.labelSmall,
               modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -439,9 +472,17 @@ private fun CustomServerListItemCard(
           }
         }
         Spacer(modifier = Modifier.height(4.dp))
+        val subtitleText =
+          if (server.isVip && server.expiryTimestamp > 0L) {
+            formatVipExpirySubtitle(server.expiryTimestamp)
+          } else {
+            "Protected Config • Encrypted"
+          }
+        val isExpired =
+          server.isVip && server.expiryTimestamp > 0L && System.currentTimeMillis() > server.expiryTimestamp
         Text(
-          text = "Protected Config • Encrypted",
-          color = CyberTextSecondary,
+          text = subtitleText,
+          color = if (isExpired) CyberRed else CyberTextSecondary,
           style = MaterialTheme.typography.bodyMedium,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -555,5 +596,18 @@ private fun ServerListItemCard(
         }
       }
     }
+  }
+}
+
+private fun formatVipExpirySubtitle(expiryTimestamp: Long): String {
+  val now = System.currentTimeMillis()
+  if (now > expiryTimestamp) return "Expired • Contact Admin to renew"
+  val remainingMs = expiryTimestamp - now
+  val daysLeft = TimeUnit.MILLISECONDS.toDays(remainingMs).toInt()
+  val dateLabel = SimpleDateFormat("MMM dd, yyyy", Locale.US).format(Date(expiryTimestamp))
+  return if (daysLeft <= 0) {
+    "< 1d left • Expires $dateLabel"
+  } else {
+    "${daysLeft}d left • Expires $dateLabel"
   }
 }

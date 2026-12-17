@@ -350,12 +350,18 @@ private fun ActiveServerCard(
           )
           if (server.isCustom) {
             Spacer(modifier = Modifier.width(8.dp))
+            val badgeLabel =
+              when {
+                server.isVip && server.lockedHardwareId.isNotBlank() -> "VIP • Device Locked"
+                server.isVip -> "VIP"
+                else -> stringResource(R.string.custom_badge)
+              }
             Surface(
               shape = RoundedCornerShape(6.dp),
               color = CyberCyan.copy(alpha = 0.16f),
             ) {
               Text(
-                text = stringResource(R.string.custom_badge),
+                text = badgeLabel,
                 color = CyberCyan,
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -364,10 +370,21 @@ private fun ActiveServerCard(
           }
         }
         Spacer(modifier = Modifier.height(3.dp))
+        val subText =
+          when {
+            server.isVip && server.expiryTimestamp > 0L -> {
+              val remDays =
+                ((server.expiryTimestamp - System.currentTimeMillis()).coerceAtLeast(0L) /
+                    86_400_000L)
+                  .toInt()
+              if (System.currentTimeMillis() > server.expiryTimestamp) "Expired • ${server.latencyMs} ms"
+              else "${remDays}d left • ${server.latencyMs} ms"
+            }
+            server.isCustom -> "Protected Profile • ${server.latencyMs} ms"
+            else -> "${server.latencyMs} ms"
+          }
         Text(
-          text =
-            if (server.isCustom) "Protected Profile • ${server.latencyMs} ms"
-            else "${server.latencyMs} ms",
+          text = subText,
           color = CyberCyan,
           style = MonoBadgeStyle.copy(fontSize = 13.sp, letterSpacing = 0.3.sp),
         )

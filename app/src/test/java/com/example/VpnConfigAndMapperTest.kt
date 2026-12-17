@@ -1,12 +1,19 @@
 package com.example
 
+import com.example.crypto.HardwareIdProvider
+import com.example.crypto.VipDecryptResult
+import com.example.crypto.VipVlessCrypto
+import com.example.crypto.VipVlessPayload
 import com.example.model.FlagCode
 import com.example.model.RemoteServerDto
 import com.example.model.ServerRegion
 import com.example.network.GitHubServerApi
+import com.example.ui.VipValidator
 import com.example.vpn.CyberVpnService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VpnConfigAndMapperTest {
@@ -57,5 +64,56 @@ class VpnConfigAndMapperTest {
       CyberVpnService.parseConfig("vless://uuid-here@sg.v2node.net:443?security=tls#SG")
     assertEquals("VLESS", vless.formatLabel)
     assertEquals("sg.v2node.net:443", vless.endpoint)
+  }
+
+  @Test
+  fun `hardwareId formats deterministically as HI-XXXX-XXXX`() {
+    val id1 = HardwareIdProvider.formatHardwareIdFromSeed("device-seed-12345")
+    val id2 = HardwareIdProvider.formatHardwareIdFromSeed("device-seed-12345")
+    assertEquals(id1, id2)
+    assertTrue(id1.matches(Regex("^HI-[0-9A-F]{4}-[0-9A-F]{4}$")))
+  }
+
+  @Test
+  fun `vip vless encryption round-trip and validation checks work`() {
+    val hwid = HardwareIdProvider.formatHardwareIdFromSeed("buyer-phone-01")
+    val futureExpiry = 2_000_000_000_000L
+    val payload =
+      VipVlessPayload(
+        name = "Hi",
+        key = "vless://secret-key@vip.cyber.net:443#Hi",
+        expiryTimestamp = futureExpiry,
+        lockedHardwareId = hwid,
+      )
+
+    val encrypted = VipVlessCrypto.encryptPayload(payload)
+    assertTrue(VipVlessCrypto.isEncryptedVipContent(encrypted))
+    assertTrue(!encrypted.contains("secret-key"))
+
+    val decrypted = VipVlessCrypto.decryptPayload(encrypted)
+    assertTrue(decrypted is VipDecryptResult.Success)
+    val recovered = (decrypted as VipDecryptResult.Success).payload
+    assertEquals("Hi", recovered.name)
+    assertEquals(payload.key, recovered.key)
+    assertEquals(hwid, recovered.lockedHardwareId)
+
+    // Matching HWID & future expiry -> valid
+    assertNull(VipValidator.validatePayload(recovered, hwid, nowMs = 1_700_000_000_000L))
+
+    // Wrong HWID -> Device Mismatch
+    assertEquals(
+      VipValidator.ERROR_DEVICE_MISMATCH,
+      VipValidator.validatePayload(recovered, "HI-DEAD-BEEF", nowMs = 1_700_000_000_000L),
+    )
+
+    // Expired timestamp -> VIP File Expired
+    assertEquals(
+      VipValidator.ERROR_VIP_EXPIRED,
+      VipValidator.validatePayload(recovered, hwid, nowMs = futureExpiry + 1000L),
+    )
+
+    // Blank lockedHardwareId -> works on any device
+    val unlockedPayload = recovered.copy(lockedHardwareId = "")
+    assertNull(VipValidator.validatePayload(unlockedPayload, "HI-ANY1-2345", nowMs = 1_700_000_000_000L))
   }
 }

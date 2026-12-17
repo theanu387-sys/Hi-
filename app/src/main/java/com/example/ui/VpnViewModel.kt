@@ -3,6 +3,10 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.crypto.HardwareIdProvider
+import com.example.crypto.VipDecryptResult
+import com.example.crypto.VipVlessCrypto
+import com.example.crypto.VipVlessPayload
 import com.example.data.VpnPreferencesRepository
 import com.example.model.DefaultServers
 import com.example.model.FlagCode
@@ -13,6 +17,7 @@ import com.example.model.VpnTab
 import com.example.model.VpnUiState
 import com.example.network.GitHubServerApi
 import com.example.vpn.CyberVpnService
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -34,6 +39,44 @@ sealed interface VpnServiceCommand {
   data object Disconnect : VpnServiceCommand
 }
 
+object VipValidator {
+  const val ERROR_DEVICE_MISMATCH =
+    "Device Mismatch! This VIP file is locked to another Hardware ID."
+  const val ERROR_VIP_EXPIRED =
+    "VIP File Expired! Please contact Admin to renew."
+
+  fun validatePayload(
+    payload: VipVlessPayload,
+    currentHardwareId: String,
+    nowMs: Long = System.currentTimeMillis(),
+  ): String? {
+    val locked = payload.lockedHardwareId.trim()
+    if (locked.isNotEmpty() && !locked.equals(currentHardwareId.trim(), ignoreCase = true)) {
+      return ERROR_DEVICE_MISMATCH
+    }
+    if (payload.expiryTimestamp > 0L && nowMs > payload.expiryTimestamp) {
+      return ERROR_VIP_EXPIRED
+    }
+    return null
+  }
+
+  fun validateServer(
+    server: VpnServer,
+    currentHardwareId: String,
+    nowMs: Long = System.currentTimeMillis(),
+  ): String? {
+    if (!server.isVip) return null
+    val locked = server.lockedHardwareId.trim()
+    if (locked.isNotEmpty() && !locked.equals(currentHardwareId.trim(), ignoreCase = true)) {
+      return ERROR_DEVICE_MISMATCH
+    }
+    if (server.expiryTimestamp > 0L && nowMs > server.expiryTimestamp) {
+      return ERROR_VIP_EXPIRED
+    }
+    return null
+  }
+}
+
 class VpnViewModel(application: Application) : AndroidViewModel(application) {
 
   private val repository = VpnPreferencesRepository(application.applicationContext)
@@ -50,18 +93,30 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
   private var tickCounter = 0
 
   init {
+    initializeHardwareId()
     observeSavedSettings()
     observeTunnelService()
     refreshServers(isAutoFetch = true)
     startTelemetryLoop()
   }
 
+  private fun initializeHardwareId() {
+    viewModelScope.launch {
+      val fallbackSeed = repository.getOrCreateFallbackSeed()
+      val hwid =
+        HardwareIdProvider.getOrCreateHardwareId(
+          context = getApplication<Application>().applicationContext,
+          fallbackSeed = fallbackSeed,
+        )
+      _uiState.update { it.copy(hardwareId = hwid) }
+    }
+  }
+
   private fun observeSavedSettings() {
     viewModelScope.launch {
       repository.settingsFlow.collect { saved ->
         _uiState.update { state ->
-          val remoteList =
-            saved.cachedRemoteServers.ifEmpty { DefaultServers }
+          val remoteList = saved.cachedRemoteServers.ifEmpty { DefaultServers }
           val combined = saved.customServers + remoteList
           val matchedServer =
             combined.find { it.id == saved.selectedServerId }
@@ -104,11 +159,13 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
           }
           _uiMessages.tryEmit(tunnel.lastError)
         } else if (tunnel.isTunnelActive) {
-          _uiState.update {
-            it.copy(
+          _uiState.update { state ->
+            val summary =
+              if (state.selectedServer.isCustom) "Protected Tunnel"
+              else "${tunnel.detectedFormat} • ${tunnel.parsedEndpoint}"
+            state.copy(
               isConnected = true,
-              activeTunnelConfigSummary =
-                "${tunnel.detectedFormat} • ${tunnel.parsedEndpoint}",
+              activeTunnelConfigSummary = summary,
             )
           }
         }
@@ -224,6 +281,18 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
       }
       _serviceCommands.tryEmit(VpnServiceCommand.Disconnect)
     } else {
+      val vipError = VipValidator.validateServer(current.selectedServer, current.hardwareId)
+      if (vipError != null) {
+        _uiState.update {
+          it.copy(
+            isConnected = false,
+            downloadMbps = 0f,
+            uploadMbps = 0f,
+            vipErrorDialogMessage = vipError,
+          )
+        }
+        return
+      }
       _serviceCommands.tryEmit(
         VpnServiceCommand.Connect(
           server = current.selectedServer,
@@ -247,12 +316,15 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
     }
     val parsed = CyberVpnService.parseConfig(pendingServer.config, pendingServer.endpointIp)
     _uiState.update { state ->
+      val summary =
+        if (pendingServer.isCustom) "Protected Tunnel"
+        else "${parsed.formatLabel} • ${parsed.endpoint}"
       state.copy(
         isConnected = true,
         selectedServer = pendingServer,
         downloadMbps = pendingServer.baseDownloadMbps,
         uploadMbps = pendingServer.baseUploadMbps,
-        activeTunnelConfigSummary = "${parsed.formatLabel} • ${parsed.endpoint}",
+        activeTunnelConfigSummary = summary,
       )
     }
   }
@@ -262,6 +334,12 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun selectServer(server: VpnServer, navigateHome: Boolean = true) {
+    val vipError = VipValidator.validateServer(server, _uiState.value.hardwareId)
+    if (vipError != null) {
+      _uiState.update { it.copy(vipErrorDialogMessage = vipError) }
+      return
+    }
+
     viewModelScope.launch { repository.setSelectedServerId(server.id) }
     val wasConnected = _uiState.value.isConnected
     _uiState.update { state ->
@@ -282,11 +360,98 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun importVipVlessFile(rawContent: String): Boolean {
+    when (val result = VipVlessCrypto.decryptPayload(rawContent)) {
+      is VipDecryptResult.Failure -> {
+        _uiState.update { it.copy(vipErrorDialogMessage = result.reason) }
+        return false
+      }
+      is VipDecryptResult.Success -> {
+        val payload = result.payload
+        val currentHwid = _uiState.value.hardwareId
+        val validationError = VipValidator.validatePayload(payload, currentHwid)
+        if (validationError != null) {
+          _uiState.update { it.copy(vipErrorDialogMessage = validationError) }
+          return false
+        }
+
+        val parsed = CyberVpnService.parseConfig(payload.key)
+        val vipServer =
+          VpnServer(
+            id = "vip-${System.currentTimeMillis()}",
+            displayName = payload.name,
+            country = "VIP Profile",
+            city = "Protected",
+            countryCode = "VIP",
+            latencyMs = 11,
+            region = ServerRegion.ALL,
+            loadPercent = 10,
+            flagCode = FlagCode.OTHER,
+            mapNormX = 0.50f,
+            mapNormY = 0.45f,
+            baseDownloadMbps = 54.0f,
+            baseUploadMbps = 22.5f,
+            endpointIp = parsed.endpoint,
+            config = payload.key,
+            isCustom = true,
+            isVip = true,
+            expiryTimestamp = payload.expiryTimestamp,
+            lockedHardwareId = payload.lockedHardwareId.trim().uppercase(),
+          )
+
+        val updatedCustomList = listOf(vipServer) + _uiState.value.customServers
+        viewModelScope.launch {
+          repository.saveCustomServers(updatedCustomList)
+          repository.setSelectedServerId(vipServer.id)
+        }
+        _uiState.update { state ->
+          state.copy(
+            customServers = updatedCustomList,
+            selectedServer = vipServer,
+          )
+        }
+        _uiMessages.tryEmit("Imported VIP profile \"${payload.name}\"")
+        return true
+      }
+    }
+  }
+
+  fun createAndExportVipFile(
+    configName: String,
+    rawKey: String,
+    expiryTimestamp: Long,
+    lockedHardwareId: String,
+  ): File? {
+    val cleanName = configName.trim()
+    val cleanKey = rawKey.trim()
+    if (cleanName.isEmpty() || cleanKey.isEmpty()) {
+      _uiMessages.tryEmit("Config Name and Key are required")
+      return null
+    }
+    val payload =
+      VipVlessPayload(
+        name = cleanName,
+        key = cleanKey,
+        expiryTimestamp = expiryTimestamp,
+        lockedHardwareId = lockedHardwareId.trim().uppercase(),
+      )
+    val encrypted = VipVlessCrypto.encryptPayload(payload)
+    return VipVlessCrypto.writeExportFile(
+      cacheDir = getApplication<Application>().cacheDir,
+      configName = cleanName,
+      encryptedContent = encrypted,
+    )
+  }
+
   fun importCustomConfig(rawName: String, rawConfig: String): Boolean {
     val cleanConfig = rawConfig.trim()
     if (cleanConfig.isEmpty()) {
       _uiMessages.tryEmit("Configuration text cannot be empty")
       return false
+    }
+
+    if (VipVlessCrypto.isEncryptedVipContent(cleanConfig)) {
+      return importVipVlessFile(cleanConfig)
     }
 
     val existingCount = _uiState.value.customServers.size
@@ -299,7 +464,7 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
         id = "custom-${System.currentTimeMillis()}",
         displayName = cleanName,
         country = "Custom Profile",
-        city = parsed.formatLabel,
+        city = "Protected",
         countryCode = "CUSTOM",
         latencyMs = 15,
         region = ServerRegion.ALL,
@@ -354,6 +519,14 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
       )
     }
     _uiMessages.tryEmit("Removed custom server")
+  }
+
+  fun dismissVipErrorDialog() {
+    _uiState.update { it.copy(vipErrorDialogMessage = null) }
+  }
+
+  fun showMessage(message: String) {
+    _uiMessages.tryEmit(message)
   }
 
   fun updateSearchQuery(query: String) {

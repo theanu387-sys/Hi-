@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Activity
+import android.content.Intent
 import android.net.VpnService
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.VpnServer
@@ -39,6 +41,7 @@ import com.example.model.VpnTab
 import com.example.ui.VpnServiceCommand
 import com.example.ui.VpnViewModel
 import com.example.ui.components.CyberBottomNavBar
+import com.example.ui.components.VipErrorDialog
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ServersScreen
@@ -132,6 +135,13 @@ fun CyberVpnApp(viewModel: VpnViewModel = viewModel()) {
     }
   }
 
+  uiState.vipErrorDialogMessage?.let { errorMsg ->
+    VipErrorDialog(
+      message = errorMsg,
+      onDismiss = viewModel::dismissVipErrorDialog,
+    )
+  }
+
   Scaffold(
     containerColor = CyberNavy,
     contentWindowInsets = WindowInsets.statusBars,
@@ -179,6 +189,7 @@ fun CyberVpnApp(viewModel: VpnViewModel = viewModel()) {
               uiState = uiState,
               onSelectServer = { server -> viewModel.selectServer(server, navigateHome = true) },
               onRefreshServers = { viewModel.refreshServers(isAutoFetch = false) },
+              onImportVipFile = viewModel::importVipVlessFile,
               onImportCustomConfig = { name, config -> viewModel.importCustomConfig(name, config) },
               onImportError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
               onDeleteCustomServer = viewModel::deleteCustomServer,
@@ -193,14 +204,37 @@ fun CyberVpnApp(viewModel: VpnViewModel = viewModel()) {
               onToggleAutoConnect = viewModel::setAutoConnectUntrusted,
               onToggleDnsShield = viewModel::setDnsShield,
               onToggleSplitTunneling = viewModel::setSplitTunneling,
+              onImportVipFile = viewModel::importVipVlessFile,
               onImportCustomConfig = { name, config -> viewModel.importCustomConfig(name, config) },
-              onImportError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+              onExportVipFile = { name, key, expiry, hwid ->
+                val exportedFile = viewModel.createAndExportVipFile(name, key, expiry, hwid)
+                if (exportedFile != null) {
+                  val uri =
+                    FileProvider.getUriForFile(
+                      context,
+                      "${context.packageName}.fileprovider",
+                      exportedFile,
+                    )
+                  val shareIntent =
+                    Intent(Intent.ACTION_SEND).apply {
+                      type = "application/octet-stream"
+                      putExtra(Intent.EXTRA_STREAM, uri)
+                      putExtra(Intent.EXTRA_SUBJECT, exportedFile.name)
+                      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                  context.startActivity(
+                    Intent.createChooser(shareIntent, "Export ${exportedFile.name}")
+                  )
+                }
+              },
+              onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
               onNavigateBack = { viewModel.selectTab(VpnTab.HOME) },
             )
           VpnTab.ACCOUNT ->
             AccountScreen(
               uiState = uiState,
               onResetSessionStats = viewModel::resetSessionStats,
+              onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
               onNavigateBack = { viewModel.selectTab(VpnTab.HOME) },
             )
         }

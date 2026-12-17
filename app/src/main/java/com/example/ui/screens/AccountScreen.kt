@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.VpnUiState
+import com.example.ui.components.HardwareIdCard
 import com.example.ui.theme.CyberCard
 import com.example.ui.theme.CyberCardBorder
 import com.example.ui.theme.CyberCyan
@@ -56,6 +57,7 @@ import java.util.Locale
 fun AccountScreen(
   uiState: VpnUiState,
   onResetSessionStats: () -> Unit,
+  onShowMessage: (String) -> Unit,
   onNavigateBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -80,12 +82,19 @@ fun AccountScreen(
       )
       Spacer(modifier = Modifier.height(4.dp))
       Text(
-        text = "Local cryptographic key & session diagnostics",
+        text = "Device Hardware ID & session diagnostics",
         color = CyberTextSecondary,
         style = MaterialTheme.typography.bodyMedium,
       )
 
-      Spacer(modifier = Modifier.height(20.dp))
+      Spacer(modifier = Modifier.height(18.dp))
+
+      HardwareIdCard(
+        hardwareId = uiState.hardwareId,
+        onCopied = onShowMessage,
+      )
+
+      Spacer(modifier = Modifier.height(16.dp))
 
       // Tunnel Identity Card
       Surface(

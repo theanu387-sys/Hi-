@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Shield
@@ -46,8 +47,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.crypto.VipVlessCrypto
 import com.example.model.VpnUiState
 import com.example.ui.components.AdminPasswordDialog
+import com.example.ui.components.CreateVipFileDialog
+import com.example.ui.components.HardwareIdCard
 import com.example.ui.components.PasteConfigDialog
 import com.example.ui.components.rememberConfigFilePickerLauncher
 import com.example.ui.theme.CyberCard
@@ -60,8 +64,9 @@ import com.example.ui.theme.CyberTextPrimary
 import com.example.ui.theme.CyberTextSecondary
 
 private enum class ProtectedConfigAction {
-  IMPORT_FILE,
+  CREATE_VIP_FILE,
   PASTE_KEY,
+  IMPORT_PLAIN_FILE,
 }
 
 @Composable
@@ -71,35 +76,76 @@ fun SettingsScreen(
   onToggleAutoConnect: (Boolean) -> Unit,
   onToggleDnsShield: (Boolean) -> Unit,
   onToggleSplitTunneling: (Boolean) -> Unit,
+  onImportVipFile: (rawContent: String) -> Boolean,
   onImportCustomConfig: (name: String, configText: String) -> Boolean,
-  onImportError: (String) -> Unit,
+  onExportVipFile: (
+    configName: String,
+    rawKey: String,
+    expiryTimestamp: Long,
+    lockedHardwareId: String,
+  ) -> Unit,
+  onShowMessage: (String) -> Unit,
   onNavigateBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   BackHandler(onBack = onNavigateBack)
 
   var showPasteDialog by remember { mutableStateOf(false) }
+  var showCreateVipDialog by remember { mutableStateOf(false) }
   var pendingProtectedAction by remember { mutableStateOf<ProtectedConfigAction?>(null) }
+  var pendingPlainFile by remember { mutableStateOf<Pair<String, String>?>(null) }
 
   val filePickerLauncher =
     rememberConfigFilePickerLauncher(
-      onConfigImported = { name, content ->
-        onImportCustomConfig(name, content)
+      onConfigImported = { displayName, content ->
+        val isVipFile =
+          VipVlessCrypto.isEncryptedVipContent(content) ||
+            displayName.endsWith(".vless", ignoreCase = true)
+        if (isVipFile) {
+          // Buyer .vless import requires NO password; validates HWID & expiry internally
+          onImportVipFile(content)
+        } else {
+          // Unencrypted raw config files require Admin Password
+          val cleanName = displayName.substringBeforeLast('.').ifBlank { "Imported Config" }
+          pendingPlainFile = cleanName to content
+          pendingProtectedAction = ProtectedConfigAction.IMPORT_PLAIN_FILE
+        }
       },
-      onImportError = onImportError,
+      onImportError = onShowMessage,
     )
 
   if (pendingProtectedAction != null) {
     val targetAction = pendingProtectedAction
     AdminPasswordDialog(
-      onDismiss = { pendingProtectedAction = null },
+      onDismiss = {
+        pendingProtectedAction = null
+        pendingPlainFile = null
+      },
       onVerified = {
         pendingProtectedAction = null
         when (targetAction) {
-          ProtectedConfigAction.IMPORT_FILE -> filePickerLauncher.launch(arrayOf("*/*"))
+          ProtectedConfigAction.CREATE_VIP_FILE -> showCreateVipDialog = true
           ProtectedConfigAction.PASTE_KEY -> showPasteDialog = true
+          ProtectedConfigAction.IMPORT_PLAIN_FILE -> {
+            val filePair = pendingPlainFile
+            pendingPlainFile = null
+            if (filePair != null) {
+              onImportCustomConfig(filePair.first, filePair.second)
+            }
+          }
           null -> Unit
         }
+      },
+    )
+  }
+
+  if (showCreateVipDialog) {
+    CreateVipFileDialog(
+      currentHardwareId = uiState.hardwareId,
+      onDismiss = { showCreateVipDialog = false },
+      onExportVipFile = { name, key, expiry, hwid ->
+        showCreateVipDialog = false
+        onExportVipFile(name, key, expiry, hwid)
       },
     )
   }
@@ -130,12 +176,20 @@ fun SettingsScreen(
       )
       Spacer(modifier = Modifier.height(4.dp))
       Text(
-        text = "Custom configuration & defensive network rules",
+        text = "Hardware ID, VIP configuration & defensive rules",
         color = CyberTextSecondary,
         style = MaterialTheme.typography.bodyMedium,
       )
 
-      Spacer(modifier = Modifier.height(20.dp))
+      Spacer(modifier = Modifier.height(16.dp))
+
+      // Your Hardware ID card at top of Settings
+      HardwareIdCard(
+        hardwareId = uiState.hardwareId,
+        onCopied = onShowMessage,
+      )
+
+      Spacer(modifier = Modifier.height(22.dp))
 
       // CUSTOM CONFIGURATION SECTION
       Text(
@@ -149,9 +203,16 @@ fun SettingsScreen(
         CustomConfigActionCard(
           icon = Icons.Rounded.UploadFile,
           title = stringResource(R.string.import_config_file),
-          subtitle = stringResource(R.string.import_config_file_desc),
-          onClick = { pendingProtectedAction = ProtectedConfigAction.IMPORT_FILE },
+          subtitle = "Load .vless VIP file (no password) or admin config",
+          onClick = { filePickerLauncher.launch(arrayOf("*/*")) },
           testTag = "import_config_file_card",
+        )
+        CustomConfigActionCard(
+          icon = Icons.Rounded.AdminPanelSettings,
+          title = "Admin: Create VIP File",
+          subtitle = "Encrypt & export hardware-locked .vless file",
+          onClick = { pendingProtectedAction = ProtectedConfigAction.CREATE_VIP_FILE },
+          testTag = "admin_create_vip_card",
         )
         CustomConfigActionCard(
           icon = Icons.Rounded.VpnKey,
