@@ -197,7 +197,6 @@ fun CyberVpnApp(viewModel: VpnViewModel = viewModel()) {
                 uiState = uiState,
                 onToggleConnection = viewModel::toggleConnection,
                 onOpenServers = { viewModel.selectTab(VpnTab.SERVERS) },
-                onOpenSettings = { viewModel.selectTab(VpnTab.SETTINGS) },
               )
             VpnTab.SERVERS ->
               ServersScreen(

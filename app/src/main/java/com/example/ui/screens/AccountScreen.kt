@@ -1,8 +1,11 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,9 +23,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -34,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -48,7 +52,6 @@ import com.example.ui.theme.CyberGreen
 import com.example.ui.theme.CyberPillSurface
 import com.example.ui.theme.CyberTextPrimary
 import com.example.ui.theme.CyberTextSecondary
-import com.example.ui.theme.MonoBadgeStyle
 import com.example.ui.theme.MonoTelemetryStyle
 import java.util.Locale
 
@@ -61,6 +64,8 @@ fun AccountScreen(
   modifier: Modifier = Modifier,
 ) {
   BackHandler(onBack = onNavigateBack)
+
+  val context = LocalContext.current
 
   Box(
     contentAlignment = Alignment.TopCenter,
@@ -146,25 +151,6 @@ fun AccountScreen(
               }
             }
           }
-
-          Spacer(modifier = Modifier.height(16.dp))
-
-          DiagnosticRow(
-            icon = Icons.Rounded.Security,
-            label = "Virtual Endpoint",
-            value =
-              when {
-                !uiState.isConnected -> "Disconnected"
-                uiState.selectedServer.isCustom -> "••••• (Protected)"
-                else -> uiState.selectedServer.endpointIp
-              },
-          )
-          Spacer(modifier = Modifier.height(10.dp))
-          DiagnosticRow(
-            icon = Icons.Rounded.Key,
-            label = "Key Fingerprint",
-            value = "WG-7F9A:C204:88E1",
-          )
         }
       }
 
@@ -249,43 +235,73 @@ fun AccountScreen(
       }
 
       Spacer(modifier = Modifier.height(16.dp))
-    }
-  }
-}
 
-@Composable
-private fun DiagnosticRow(
-  icon: androidx.compose.ui.graphics.vector.ImageVector,
-  label: String,
-  value: String,
-) {
-  Surface(
-    shape = RoundedCornerShape(12.dp),
-    color = CyberPillSurface,
-    modifier = Modifier.fillMaxWidth(),
-  ) {
-    Row(
-      verticalAlignment = Alignment.CenterVertically,
-      modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-    ) {
-      Icon(
-        imageVector = icon,
-        contentDescription = null,
-        tint = CyberCyan,
-        modifier = Modifier.size(18.dp),
-      )
-      Spacer(modifier = Modifier.width(10.dp))
-      Text(
-        text = label,
-        color = CyberTextSecondary,
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.weight(1f),
-      )
-      Text(
-        text = value,
-        color = CyberTextPrimary,
-        style = MonoBadgeStyle,
-      )
+      // Contact Admin / Buy VIP Key Card (Telegram)
+      Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = CyberCard,
+        border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.35f)),
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable {
+              runCatching {
+                val intent =
+                  Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/HiInternet")).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                  }
+                context.startActivity(intent)
+              }.onFailure {
+                onShowMessage("Unable to open Telegram link: https://t.me/HiInternet")
+              }
+            }
+            .testTag("contact_admin_telegram_card"),
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
+        ) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+              Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(CyberCyan.copy(alpha = 0.14f)),
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Rounded.Send,
+              contentDescription = "Telegram",
+              tint = CyberCyan,
+              modifier = Modifier.size(21.dp),
+            )
+          }
+          Spacer(modifier = Modifier.width(14.dp))
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Contact Admin / Buy VIP Key",
+              color = CyberTextPrimary,
+              style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+              text = "@HiInternet",
+              color = CyberCyan,
+              style = MaterialTheme.typography.bodyMedium,
+            )
+          }
+          Spacer(modifier = Modifier.width(8.dp))
+          Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = "Open Telegram",
+            tint = CyberTextSecondary,
+            modifier = Modifier.size(22.dp),
+          )
+        }
+      }
+
+      Spacer(modifier = Modifier.height(16.dp))
     }
   }
 }

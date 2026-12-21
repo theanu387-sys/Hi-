@@ -24,11 +24,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -70,7 +68,6 @@ fun HomeScreen(
   uiState: VpnUiState,
   onToggleConnection: () -> Unit,
   onOpenServers: () -> Unit,
-  onOpenSettings: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   BoxWithConstraints(
@@ -125,7 +122,6 @@ fun HomeScreen(
         // Top Header
         HomeTopHeader(
           isConnected = uiState.isConnected,
-          onOpenSettings = onOpenSettings,
         )
 
         Spacer(modifier = Modifier.height(if (isCompactHeight) 16.dp else 28.dp))
@@ -187,7 +183,6 @@ fun HomeScreen(
 @Composable
 private fun HomeTopHeader(
   isConnected: Boolean,
-  onOpenSettings: () -> Unit,
 ) {
   Row(
     verticalAlignment = Alignment.CenterVertically,
@@ -213,52 +208,36 @@ private fun HomeTopHeader(
       )
     }
 
-    // Right: Dark pill badge ("Secure Connection") + thin outline settings gear icon
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Surface(
-        shape = RoundedCornerShape(50),
-        color = CyberPillSurface,
-        border =
-          BorderStroke(
-            width = 1.dp,
-            color = if (isConnected) CyberCyan.copy(alpha = 0.28f) else CyberCardBorder,
-          ),
+    // Right: Dark pill badge ("Secure Connection")
+    Surface(
+      shape = RoundedCornerShape(50),
+      color = CyberPillSurface,
+      border =
+        BorderStroke(
+          width = 1.dp,
+          color = if (isConnected) CyberCyan.copy(alpha = 0.28f) else CyberCardBorder,
+        ),
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
       ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-        ) {
-          Box(
-            modifier =
-              Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(if (isConnected) CyberGreen else CyberDisconnected)
-          )
-          Spacer(modifier = Modifier.width(7.dp))
-          Text(
-            text =
-              if (isConnected) stringResource(R.string.status_secure_connection)
-              else stringResource(R.string.status_disconnected_badge),
-            color = if (isConnected) CyberTextPrimary else CyberTextSecondary,
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-      }
-
-      Spacer(modifier = Modifier.width(4.dp))
-
-      IconButton(
-        onClick = onOpenSettings,
-        modifier = Modifier.testTag("header_settings_button"),
-      ) {
-        Icon(
-          imageVector = Icons.Outlined.Settings,
-          contentDescription = stringResource(R.string.cd_settings_icon),
-          tint = CyberTextSecondary,
-          modifier = Modifier.size(24.dp),
+        Box(
+          modifier =
+            Modifier
+              .size(8.dp)
+              .clip(CircleShape)
+              .background(if (isConnected) CyberGreen else CyberDisconnected)
+        )
+        Spacer(modifier = Modifier.width(7.dp))
+        Text(
+          text =
+            if (isConnected) stringResource(R.string.status_secure_connection)
+            else stringResource(R.string.status_disconnected_badge),
+          color = if (isConnected) CyberTextPrimary else CyberTextSecondary,
+          style = MaterialTheme.typography.labelMedium,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
     }
