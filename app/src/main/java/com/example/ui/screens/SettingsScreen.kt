@@ -29,7 +29,6 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.WifiProtectedSetup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +55,6 @@ import com.example.model.VpnUiState
 import com.example.ui.components.AdminPasswordDialog
 import com.example.ui.components.CreateVipFileDialog
 import com.example.ui.components.HardwareIdCard
-import com.example.ui.components.PasteConfigDialog
 import com.example.ui.components.VipErrorDialog
 import com.example.ui.components.rememberConfigFilePickerLauncher
 import com.example.ui.theme.CyberCard
@@ -70,7 +68,6 @@ import com.example.ui.theme.CyberTextSecondary
 
 private enum class ProtectedConfigAction {
   CREATE_VIP_FILE,
-  PASTE_KEY,
   IMPORT_PLAIN_FILE,
 }
 
@@ -108,7 +105,6 @@ fun SettingsScreen(
   BackHandler(onBack = onNavigateBack)
 
   val context = LocalContext.current
-  var showPasteDialog by remember { mutableStateOf(false) }
   var showCreateVipDialog by remember { mutableStateOf(false) }
   var pendingProtectedAction by remember { mutableStateOf<ProtectedConfigAction?>(null) }
   var pendingPlainFile by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -144,7 +140,6 @@ fun SettingsScreen(
         pendingProtectedAction = null
         when (targetAction) {
           ProtectedConfigAction.CREATE_VIP_FILE -> showCreateVipDialog = true
-          ProtectedConfigAction.PASTE_KEY -> showPasteDialog = true
           ProtectedConfigAction.IMPORT_PLAIN_FILE -> {
             val filePair = pendingPlainFile
             pendingPlainFile = null
@@ -181,13 +176,6 @@ fun SettingsScreen(
     VipErrorDialog(
       message = errorMsg,
       onDismiss = { clipboardErrorMessage = null },
-    )
-  }
-
-  if (showPasteDialog) {
-    PasteConfigDialog(
-      onDismiss = { showPasteDialog = false },
-      onSave = onImportCustomConfig,
     )
   }
 
@@ -278,13 +266,6 @@ fun SettingsScreen(
           subtitle = "Generate HiVPN:// key or hardware-locked .vless file",
           onClick = { pendingProtectedAction = ProtectedConfigAction.CREATE_VIP_FILE },
           testTag = "admin_create_vip_card",
-        )
-        CustomConfigActionCard(
-          icon = Icons.Rounded.VpnKey,
-          title = stringResource(R.string.paste_config_key),
-          subtitle = stringResource(R.string.paste_config_key_desc),
-          onClick = { pendingProtectedAction = ProtectedConfigAction.PASTE_KEY },
-          testTag = "paste_config_key_card",
         )
       }
 
