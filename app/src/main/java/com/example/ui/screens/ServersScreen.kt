@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dns
@@ -34,7 +33,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -44,10 +42,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,14 +52,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.crypto.VipVlessCrypto
 import com.example.model.ServerRegion
 import com.example.model.VpnServer
 import com.example.model.VpnUiState
-import com.example.ui.components.AdminPasswordDialog
-import com.example.ui.components.PasteConfigDialog
 import com.example.ui.components.ServerFlagIcon
-import com.example.ui.components.rememberConfigFilePickerLauncher
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -74,8 +65,6 @@ import com.example.ui.theme.CyberCard
 import com.example.ui.theme.CyberCardBorder
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.CyberGreen
-import com.example.ui.theme.CyberNavy
-import com.example.ui.theme.CyberNavyDeep
 import com.example.ui.theme.CyberPillSurface
 import com.example.ui.theme.CyberRed
 import com.example.ui.theme.CyberTextPrimary
@@ -87,9 +76,6 @@ fun ServersScreen(
   uiState: VpnUiState,
   onSelectServer: (VpnServer) -> Unit,
   onRefreshServers: () -> Unit,
-  onImportVipFile: (rawContent: String) -> Boolean,
-  onImportCustomConfig: (name: String, configText: String) -> Boolean,
-  onImportError: (String) -> Unit,
   onDeleteCustomServer: (String) -> Unit,
   onSearchQueryChange: (String) -> Unit,
   onSelectRegion: (ServerRegion) -> Unit,
@@ -97,54 +83,6 @@ fun ServersScreen(
   modifier: Modifier = Modifier,
 ) {
   BackHandler(onBack = onNavigateBack)
-
-  var showPasswordPrompt by remember { mutableStateOf(false) }
-  var showAddDialog by remember { mutableStateOf(false) }
-  var pendingPlainFile by remember { mutableStateOf<Pair<String, String>?>(null) }
-
-  val filePickerLauncher =
-    rememberConfigFilePickerLauncher(
-      onConfigImported = { displayName, content ->
-        val isVipFile =
-          VipVlessCrypto.isEncryptedVipContent(content) ||
-            displayName.endsWith(".vless", ignoreCase = true)
-        if (isVipFile) {
-          onImportVipFile(content)
-        } else {
-          val cleanName = displayName.substringBeforeLast('.').ifBlank { "Imported Config" }
-          pendingPlainFile = cleanName to content
-          showPasswordPrompt = true
-        }
-      },
-      onImportError = onImportError,
-    )
-
-  if (showPasswordPrompt) {
-    AdminPasswordDialog(
-      onDismiss = {
-        showPasswordPrompt = false
-        pendingPlainFile = null
-      },
-      onVerified = {
-        showPasswordPrompt = false
-        val plain = pendingPlainFile
-        pendingPlainFile = null
-        if (plain != null) {
-          onImportCustomConfig(plain.first, plain.second)
-        } else {
-          showAddDialog = true
-        }
-      },
-    )
-  }
-
-  if (showAddDialog) {
-    PasteConfigDialog(
-      onDismiss = { showAddDialog = false },
-      onSave = onImportCustomConfig,
-      onPickFileClick = { filePickerLauncher.launch(arrayOf("*/*")) },
-    )
-  }
 
   val query = uiState.searchQuery.trim()
   val filteredCustomServers =
@@ -174,7 +112,7 @@ fun ServersScreen(
 
   Box(
     contentAlignment = Alignment.TopCenter,
-    modifier = modifier.fillMaxSize().background(CyberNavy),
+    modifier = modifier.fillMaxSize(),
   ) {
     Column(
       modifier =
@@ -344,7 +282,7 @@ fun ServersScreen(
       } else {
         LazyColumn(
           verticalArrangement = Arrangement.spacedBy(10.dp),
-          contentPadding = PaddingValues(bottom = 88.dp),
+          contentPadding = PaddingValues(bottom = 20.dp),
           modifier = Modifier.fillMaxSize(),
         ) {
           if (filteredCustomServers.isNotEmpty()) {
@@ -386,23 +324,6 @@ fun ServersScreen(
           }
         }
       }
-    }
-
-    FloatingActionButton(
-      onClick = { filePickerLauncher.launch(arrayOf("*/*")) },
-      containerColor = CyberCyan,
-      contentColor = CyberNavyDeep,
-      shape = CircleShape,
-      modifier =
-        Modifier
-          .align(Alignment.BottomEnd)
-          .padding(end = 20.dp, bottom = 16.dp)
-          .testTag("add_custom_fab"),
-    ) {
-      Icon(
-        imageVector = Icons.Rounded.Add,
-        contentDescription = stringResource(R.string.cd_add_custom_server),
-      )
     }
   }
 }

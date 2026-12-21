@@ -45,7 +45,6 @@ import com.example.ui.theme.CyberCardBorder
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.CyberDisconnected
 import com.example.ui.theme.CyberGreen
-import com.example.ui.theme.CyberNavy
 import com.example.ui.theme.CyberPillSurface
 import com.example.ui.theme.CyberTextPrimary
 import com.example.ui.theme.CyberTextSecondary
@@ -65,7 +64,7 @@ fun AccountScreen(
 
   Box(
     contentAlignment = Alignment.TopCenter,
-    modifier = modifier.fillMaxSize().background(CyberNavy),
+    modifier = modifier.fillMaxSize(),
   ) {
     Column(
       modifier =

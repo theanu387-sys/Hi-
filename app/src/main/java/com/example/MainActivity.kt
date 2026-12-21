@@ -16,12 +16,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -45,6 +47,7 @@ import com.example.model.VpnTab
 import com.example.ui.VpnServiceCommand
 import com.example.ui.VpnViewModel
 import com.example.ui.components.CyberBottomNavBar
+import com.example.ui.components.ShootingStarsBackground
 import com.example.ui.components.VipErrorDialog
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.HomeScreen
@@ -146,71 +149,75 @@ fun CyberVpnApp(viewModel: VpnViewModel = viewModel()) {
     )
   }
 
-  Scaffold(
-    containerColor = CyberNavy,
-    contentWindowInsets = WindowInsets.statusBars,
-    snackbarHost = {
-      SnackbarHost(hostState = snackbarHostState) { data ->
-        Snackbar(
-          snackbarData = data,
-          containerColor = CyberCard,
-          contentColor = CyberTextPrimary,
-          actionColor = CyberCyan,
-          shape = RoundedCornerShape(12.dp),
-          modifier = Modifier.padding(horizontal = 16.dp),
+  Box(
+    modifier = Modifier.fillMaxSize().background(CyberNavy)
+  ) {
+    // Non-interactive ambient shooting stars drifting behind all app screens
+    ShootingStarsBackground(
+      modifier = Modifier.fillMaxSize()
+    )
+
+    Scaffold(
+      containerColor = Color.Transparent,
+      contentWindowInsets = WindowInsets.statusBars,
+      snackbarHost = {
+        SnackbarHost(hostState = snackbarHostState) { data ->
+          Snackbar(
+            snackbarData = data,
+            containerColor = CyberCard,
+            contentColor = CyberTextPrimary,
+            actionColor = CyberCyan,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp),
+          )
+        }
+      },
+      bottomBar = {
+        CyberBottomNavBar(
+          selectedTab = uiState.selectedTab,
+          onSelectTab = viewModel::selectTab,
         )
-      }
-    },
-    bottomBar = {
-      CyberBottomNavBar(
-        selectedTab = uiState.selectedTab,
-        onSelectTab = viewModel::selectTab,
-      )
-    },
-    modifier = Modifier.fillMaxSize(),
-  ) { innerPadding ->
-    Box(
-      modifier =
-        Modifier
-          .fillMaxSize()
-          .padding(innerPadding)
-    ) {
-      Crossfade(
-        targetState = uiState.selectedTab,
-        animationSpec = tween(durationMillis = 200),
-        label = "vpn_tab_crossfade",
-      ) { tab ->
-        when (tab) {
-          VpnTab.HOME ->
-            HomeScreen(
-              uiState = uiState,
-              onToggleConnection = viewModel::toggleConnection,
-              onOpenServers = { viewModel.selectTab(VpnTab.SERVERS) },
-              onOpenSettings = { viewModel.selectTab(VpnTab.SETTINGS) },
-            )
-          VpnTab.SERVERS ->
-            ServersScreen(
-              uiState = uiState,
-              onSelectServer = { server -> viewModel.selectServer(server, navigateHome = true) },
-              onRefreshServers = { viewModel.refreshServers(isAutoFetch = false) },
-              onImportVipFile = viewModel::importVipVlessFile,
-              onImportCustomConfig = { name, config -> viewModel.importCustomConfig(name, config) },
-              onImportError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
-              onDeleteCustomServer = viewModel::deleteCustomServer,
-              onSearchQueryChange = viewModel::updateSearchQuery,
-              onSelectRegion = viewModel::selectRegionFilter,
-              onNavigateBack = { viewModel.selectTab(VpnTab.HOME) },
-            )
-          VpnTab.SETTINGS ->
-            SettingsScreen(
-              uiState = uiState,
-              onToggleKillSwitch = viewModel::setKillSwitch,
-              onToggleAutoConnect = viewModel::setAutoConnectUntrusted,
-              onToggleDnsShield = viewModel::setDnsShield,
-              onToggleSplitTunneling = viewModel::setSplitTunneling,
-              onImportVipFile = viewModel::importVipVlessFile,
-              onImportCustomConfig = { name, config -> viewModel.importCustomConfig(name, config) },
-              onCopyVipKey = { name, key, expiry, hwid ->
+      },
+      modifier = Modifier.fillMaxSize(),
+    ) { innerPadding ->
+      Box(
+        modifier =
+          Modifier
+            .fillMaxSize()
+            .padding(innerPadding)
+      ) {
+        Crossfade(
+          targetState = uiState.selectedTab,
+          animationSpec = tween(durationMillis = 200),
+          label = "vpn_tab_crossfade",
+        ) { tab ->
+          when (tab) {
+            VpnTab.HOME ->
+              HomeScreen(
+                uiState = uiState,
+                onToggleConnection = viewModel::toggleConnection,
+                onOpenServers = { viewModel.selectTab(VpnTab.SERVERS) },
+                onOpenSettings = { viewModel.selectTab(VpnTab.SETTINGS) },
+              )
+            VpnTab.SERVERS ->
+              ServersScreen(
+                uiState = uiState,
+                onSelectServer = { server -> viewModel.selectServer(server, navigateHome = true) },
+                onRefreshServers = { viewModel.refreshServers(isAutoFetch = false) },
+                onDeleteCustomServer = viewModel::deleteCustomServer,
+                onSearchQueryChange = viewModel::updateSearchQuery,
+                onSelectRegion = viewModel::selectRegionFilter,
+                onNavigateBack = { viewModel.selectTab(VpnTab.HOME) },
+              )
+            VpnTab.SETTINGS ->
+              SettingsScreen(
+                uiState = uiState,
+                onToggleKillSwitch = viewModel::setKillSwitch,
+                onToggleAutoConnect = viewModel::setAutoConnectUntrusted,
+                onToggleDnsShield = viewModel::setDnsShield,
+                onToggleSplitTunneling = viewModel::setSplitTunneling,
+                onImportVipFile = viewModel::importVipVlessFile,
+                onCopyVipKey = { name, key, expiry, hwid ->
                 val token = viewModel.createVipToken(name, key, expiry, hwid)
                 if (token != null) {
                   val clipboard =
@@ -255,13 +262,14 @@ fun CyberVpnApp(viewModel: VpnViewModel = viewModel()) {
               onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
               onNavigateBack = { viewModel.selectTab(VpnTab.HOME) },
             )
-          VpnTab.ACCOUNT ->
-            AccountScreen(
-              uiState = uiState,
-              onResetSessionStats = viewModel::resetSessionStats,
-              onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
-              onNavigateBack = { viewModel.selectTab(VpnTab.HOME) },
-            )
+            VpnTab.ACCOUNT ->
+              AccountScreen(
+                uiState = uiState,
+                onResetSessionStats = viewModel::resetSessionStats,
+                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                onNavigateBack = { viewModel.selectTab(VpnTab.HOME) },
+              )
+          }
         }
       }
     }

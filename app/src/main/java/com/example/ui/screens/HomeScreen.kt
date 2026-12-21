@@ -74,10 +74,7 @@ fun HomeScreen(
   modifier: Modifier = Modifier,
 ) {
   BoxWithConstraints(
-    modifier =
-      modifier
-        .fillMaxSize()
-        .background(CyberNavy)
+    modifier = modifier.fillMaxSize()
   ) {
     val isCompactHeight = maxHeight < 660.dp
     val powerDiameter = if (isCompactHeight) 176.dp else 206.dp
@@ -95,7 +92,7 @@ fun HomeScreen(
           .align(Alignment.TopCenter),
     )
 
-    // Subtle dark vignette at bottom to keep cards ultra-legible
+    // Subtle dark vignette at bottom to keep cards ultra-legible while showing shooting stars
     Box(
       modifier =
         Modifier
@@ -106,8 +103,8 @@ fun HomeScreen(
                 listOf(
                   Color.Transparent,
                   Color.Transparent,
-                  CyberNavy.copy(alpha = 0.65f),
-                  CyberNavy,
+                  CyberNavy.copy(alpha = 0.25f),
+                  CyberNavy.copy(alpha = 0.55f),
                 )
             )
           )
